@@ -1,0 +1,181 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --bg-oat: #DFD5C2;
+  --bg-camel: #C9B5A0;
+  --bg-taupe: #BB9C84;
+  --bg-cream-soft: #EDE5D6;
+  --bg-cream: #F6F1E7;
+  --accent-espresso: #5B3415;
+  --ink-primary: #000000;
+  --ink-photo: #010101;
+  --ink-white: #FFFFFF;
+  --ink-muted: rgba(0, 0, 0, 0.65);
+  --ink-subtle: rgba(0, 0, 0, 0.5);
+  --hairline: rgba(0, 0, 0, 0.12);
+  --whatsapp-green: #40C351;
+  --status-ok: #2E6F40;
+  --status-ok-bg: #E3F2E7;
+  --status-warn: #9A5B13;
+  --status-warn-bg: #FBEED7;
+  --status-err: #9E2A2B;
+  --status-err-bg: #F9E4E4;
+}
+
+html,
+body {
+  background-color: var(--bg-oat);
+  color: var(--ink-primary);
+  overflow-x: clip;
+  max-width: 100%;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+/* Prevent iOS Safari zoom on inputs by keeping >= 16px on mobile */
+@media (max-width: 767px) {
+  input,
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+}
+
+/* Signature Moon Studio Pill Buttons inside @layer components so Tailwind utilities like hidden override cleanly */
+@layer components {
+  .btn-pill-primary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    min-height: 44px;
+    padding: 0.625rem 1.5rem;
+    border-radius: 80px;
+    background-color: #BB9C84;
+    color: #FFFFFF;
+    font-weight: 600;
+    font-size: 0.875rem;
+    line-height: 1.2;
+    transition: background-color 180ms ease, transform 150ms ease;
+  }
+
+  .btn-pill-primary:hover:not(:disabled) {
+    background-color: #5B3415;
+  }
+
+  .btn-pill-primary:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
+  .btn-pill-white {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    min-height: 44px;
+    padding: 0.625rem 1.5rem;
+    border-radius: 80px;
+    background-color: #FFFFFF;
+    color: #010101;
+    font-weight: 600;
+    font-size: 0.875rem;
+    line-height: 1.2;
+    transition: background-color 180ms ease;
+  }
+
+  .btn-pill-white:hover:not(:disabled) {
+    background-color: #F6F1E7;
+  }
+
+  .btn-pill-outline {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    min-height: 44px;
+    padding: 0.625rem 1.5rem;
+    border-radius: 80px;
+    background-color: transparent;
+    border: 1px solid #000000;
+    color: #000000;
+    font-weight: 600;
+    font-size: 0.875rem;
+    line-height: 1.2;
+    transition: background-color 180ms ease, color 180ms ease;
+  }
+
+  .btn-pill-outline:hover:not(:disabled) {
+    background-color: #000000;
+    color: #DFD5C2;
+  }
+
+  .btn-pill-outline-white {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    min-height: 44px;
+    padding: 0.625rem 1.5rem;
+    border-radius: 80px;
+    background-color: transparent;
+    border: 1px solid #FFFFFF;
+    color: #FFFFFF;
+    font-weight: 600;
+    font-size: 0.875rem;
+    line-height: 1.2;
+    transition: background-color 180ms ease, color 180ms ease;
+  }
+
+  .btn-pill-outline-white:hover:not(:disabled) {
+    background-color: #FFFFFF;
+    color: #010101;
+  }
+
+  .btn-pill-dark {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    min-height: 44px;
+    padding: 0.625rem 1.5rem;
+    border-radius: 80px;
+    background-color: #000000;
+    color: #DFD5C2;
+    font-weight: 600;
+    font-size: 0.875rem;
+    line-height: 1.2;
+    transition: background-color 180ms ease, color 180ms ease;
+  }
+
+  .btn-pill-dark:hover:not(:disabled) {
+    background-color: #5B3415;
+    color: #FFFFFF;
+  }
+}
+
+/* Hide scrollbars cleanly for horizontal snap rails */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+  body {
+    background: #FFFFFF !important;
+  }
+}
+

@@ -9,11 +9,13 @@ import type { Modality } from "@/lib/types";
 
 export function ModalityCatalog({
   onOpenPrivateInquiry,
+  initialFilter = "all",
 }: {
   onOpenPrivateInquiry: () => void;
+  initialFilter?: "all" | Modality;
 }) {
   const { t, bi } = useLanguage();
-  const [filter, setFilter] = useState<"all" | Modality>("all");
+  const [filter, setFilter] = useState<"all" | Modality>(initialFilter);
 
   const tabs: { id: "all" | Modality; label: string }[] = [
     { id: "all", label: t("catalog.tabAll") },

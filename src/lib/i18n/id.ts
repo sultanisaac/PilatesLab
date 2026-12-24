@@ -8,6 +8,7 @@ export const id: Dictionary = {
     locationShort: "Senopati, Jakarta Selatan",
   },
   nav: {
+    about: "Tentang Kami",
     studio: "Studio",
     classes: "Kelas & Pemulihan",
     memberships: "Keanggotaan",
@@ -552,6 +553,68 @@ export const id: Dictionary = {
     added: "Masuk",
     copy: "Salin",
     copied: "Tersalin",
+    toggleSidebar: "Buka atau tutup bilah menu",
+    collapseSidebar: "Tutup menu",
+    expandSidebar: "Buka menu",
+  },
+  pages: {
+    studioEyebrow: "SANCTUARY SENOPATI KAMI",
+    studioTitle: "Ketenangan Arsitektural untuk Gerak Mindful & Pemulihan",
+    studioSubtitle:
+      "Masuki ruang limewash bercahaya alami yang memadukan Reformer kayu ek kustom, Yoga pemulihan, pod kontras Nordic privat, serta keramahan hangat Indonesia.",
+    spacesEyebrow: "JELAJAHI RUANG STUDIO",
+    spacesTitle: "Empat Ruang Khusus dalam Satu Atap",
+    exploreStudioCta: "Jelajahi Studio Kami",
+    classesEyebrow: "PANDUAN MODALITAS LENGKAP",
+    classesTitle: "Reformer Pilates, Yoga Mindful & Pemulihan Termal",
+    classesSubtitle:
+      "Pelajari setiap sesi unggulan, tingkat intensitas, perlengkapan studio, serta protokol 45 menit Sauna Inframerah + Cold Plunge kami.",
+    classesTeaserTitle: "Jelajahi Modalitas Unggulan Kami",
+    classesTeaserSubtitle:
+      "Reformer Pilates kelompok kecil, aliran Yoga menenangkan, dan suite Pemulihan Termal privat. Pilih modalitas mana saja untuk detail lengkap.",
+    exploreClassesCta: "Lihat Semua Kelas & Pemulihan",
+    viewClassDetails: "Lihat Detail Lengkap",
+    instructorsEyebrow: "PENGAJAR BERSERTIFIKAT",
+    instructorsTitle: "Kenali Spesialis Gerak & Pemulihan Kami",
+    instructorsSubtitle:
+      "Setiap sesi PilatesLab dipandu pengajar bersertifikat internasional STOTT, Polestar, RYT 500, dan fisioterapi olahraga yang fasih berbahasa Indonesia dan Inggris.",
+    meetInstructorsCta: "Lihat Profil Lengkap Instruktur",
+    experienceLabel: "Pengalaman",
+    trainingLabel: "Sertifikasi",
+    philosophyLabel: "Filosofi Mengajar",
+    signatureClassesLabel: "Kelas Unggulan yang Dipandu",
+    focusAreasLabel: "Fokus Klinis & Gerak",
+    faqEyebrow: "PUSAT INFORMASI STUDIO",
+    faqTitle: "Tanya Jawab & Kebijakan Studio",
+    faqSubtitle:
+      "Jawaban lengkap mengenai kunjungan pertama, pemilihan bed Reformer, pengembalian batal 12 jam, pembayaran Xendit IDR, dan pemulihan kontras.",
+    faqAll: "Semua Pertanyaan",
+    faqFirstVisit: "Kunjungan Pertama & Etika",
+    faqBooking: "Pemesanan & Kebijakan 12 Jam",
+    faqWallet: "Dompet, Paket & IDR",
+    faqRecovery: "Pemulihan & Prenatal",
+    readAllFaqCta: "Baca Semua Tanya Jawab Studio",
+    stillHaveQuestions: "Masih ada pertanyaan untuk meja resepsionis Senopati?",
+    stillHaveQuestionsBody:
+      "Concierge studio kami siap membantu setiap hari pukul 06:30 hingga 20:30 via WhatsApp dalam Bahasa Indonesia dan Inggris.",
+    aboutEyebrow: "TENTANG PILATESLAB JAKARTA",
+    aboutTitle: "Lahir di Jakarta. Dirancang untuk Kebugaran, Ketenangan & Presisi.",
+    aboutSubtitle:
+      "PilatesLab hadir menggantikan rutinitas olahraga tergesa dengan ruang wellness arsitektural yang menyatukan Reformer Pilates, Yoga Mindful, dan Terapi Pemulihan Termal Kontras secara selaras.",
+    aboutStoryEyebrow: "KISAH PENDIRIAN KAMI",
+    aboutStoryTitle: "Mengapa Kami Menyatukan Gerak & Pemulihan Termal dalam Satu Atap",
+    aboutStoryP1:
+      "Di Jakarta, kami melihat banyak pekerja aktif bergegas menuju studio olahraga yang padat, memaksakan tubuh tanpa arahan postur personal maupun ruang pemulihan terstruktur.",
+    aboutStoryP2:
+      "Kami merancang PilatesLab Senopati sebagai ruang alternatif yang jauh lebih tenang. Setiap detail arsitektur, mulai dari dinding lengkung plaster bercahaya alami, Reformer kayu ek kustom, hingga sauna inframerah cedar dan cold plunge travertine 8°C, disusun agar tubuh bergerak presisi dan pulih lebih dalam.",
+    aboutStoryP3:
+      "Dengan membatasi kelas Reformer maksimal 12 bed serta menyediakan Dompet Kredit digital 100% Rupiah yang transparan, kami menghargai kesehatan sendi sekaligus waktu berharga Anda.",
+    aboutValuesEyebrow: "NILAI UTAMA KAMI",
+    aboutValuesTitle: "Empat Prinsip di Balik Setiap Sesi",
+    aboutCraftEyebrow: "MATERIAL, HIGIENITAS & KEBERLANJUTAN",
+    aboutCraftTitle: "Perhatian Penuh pada Setiap Detail Sanctuary",
+    aboutExploreTitle: "Jelajahi Lebih Jauh Tentang PilatesLab",
+    aboutVisitTitle: "Kunjungi Studio Flagship Senopati",
   },
 };
 

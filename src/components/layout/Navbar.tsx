@@ -16,12 +16,12 @@ export function Navbar() {
   const [drawerOpen, setDrawerOpen] = useState(false);
 
   const navLinks = [
-    { href: "/#philosophy", label: t("nav.studio") },
-    { href: "/#classes", label: t("nav.classes") },
+    { href: "/about", label: t("nav.about") },
+    { href: "/studio", label: t("nav.studio") },
+    { href: "/classes", label: t("nav.classes") },
     { href: "/memberships", label: t("nav.memberships") },
-    { href: "/schedule", label: t("nav.timetable") },
-    { href: "/#instructors", label: t("nav.instructors") },
-    { href: "/#faq", label: t("nav.faq") },
+    { href: "/instructors", label: t("nav.instructors") },
+    { href: "/faq", label: t("nav.faq") },
   ];
 
   const totalCredits = user
@@ -38,7 +38,7 @@ export function Navbar() {
           </Link>
 
           {/* Center: Desktop Nav */}
-          <nav className="hidden lg:flex items-center gap-6" aria-label="Main navigation">
+          <nav className="hidden lg:flex items-center gap-4 xl:gap-6" aria-label="Main navigation">
             {navLinks.map((item) => {
               const active = pathname === item.href;
               return (

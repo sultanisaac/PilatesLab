@@ -6,6 +6,7 @@ export const en = {
     locationShort: "Senopati, South Jakarta",
   },
   nav: {
+    about: "About Us",
     studio: "Studio",
     classes: "Classes & Recovery",
     memberships: "Memberships",
@@ -550,6 +551,68 @@ export const en = {
     added: "Added",
     copy: "Copy",
     copied: "Copied",
+    toggleSidebar: "Toggle sidebar",
+    collapseSidebar: "Hide menu",
+    expandSidebar: "Show menu",
+  },
+  pages: {
+    studioEyebrow: "OUR SENOPATI SANCTUARY",
+    studioTitle: "Architectural Calm Crafted for Mindful Movement & Recovery",
+    studioSubtitle:
+      "Step inside our sunlit limewash sanctuary combining custom light oak Reformers, restorative Yoga, private Nordic contrast pods, and warm Indonesian hospitality.",
+    spacesEyebrow: "EXPLORE THE SANCTUARY",
+    spacesTitle: "Four Dedicated Spaces Under One Roof",
+    exploreStudioCta: "Explore Our Studio",
+    classesEyebrow: "COMPLETE MODALITY GUIDE",
+    classesTitle: "Reformer Pilates, Mindful Yoga & Thermal Recovery",
+    classesSubtitle:
+      "Browse every signature session, intensity guide, equipment setup, and our 45 minute Infrared Sauna + Cold Plunge protocol.",
+    classesTeaserTitle: "Explore Our Signature Modalities",
+    classesTeaserSubtitle:
+      "Small group Reformer Pilates, grounding Yoga flows, and private Thermal Recovery suites. Select any modality to view full class details and props.",
+    exploreClassesCta: "Explore All Classes & Recovery",
+    viewClassDetails: "View Full Details",
+    instructorsEyebrow: "CERTIFIED TEACHING FACULTY",
+    instructorsTitle: "Meet the Movement & Recovery Specialists",
+    instructorsSubtitle:
+      "Every PilatesLab session is guided by internationally certified STOTT, Polestar, RYT 500, and sports physiotherapy coaches fluent in Bahasa Indonesia and English.",
+    meetInstructorsCta: "Meet Full Faculty & Bios",
+    experienceLabel: "Experience",
+    trainingLabel: "Credentials",
+    philosophyLabel: "Teaching Philosophy",
+    signatureClassesLabel: "Signature Classes Taught",
+    focusAreasLabel: "Clinical & Movement Focus",
+    faqEyebrow: "STUDIO KNOWLEDGE BASE",
+    faqTitle: "Frequently Asked Questions & Studio Policies",
+    faqSubtitle:
+      "Clear answers on first visits, Reformer bed booking, 12 hour auto refunds, Xendit IDR checkout, and private contrast recovery.",
+    faqAll: "All Questions",
+    faqFirstVisit: "First Visit & Etiquette",
+    faqBooking: "Booking & 12h Policy",
+    faqWallet: "Wallet, Plans & IDR",
+    faqRecovery: "Recovery & Prenatal",
+    readAllFaqCta: "Read All Studio FAQs",
+    stillHaveQuestions: "Still have a question for our Senopati desk?",
+    stillHaveQuestionsBody:
+      "Our studio concierge answers daily from 06:30 to 20:30 via WhatsApp in Bahasa Indonesia and English.",
+    aboutEyebrow: "ABOUT PILATESLAB JAKARTA",
+    aboutTitle: "Born in Jakarta. Built for Longevity, Calm & Precision.",
+    aboutSubtitle:
+      "PilatesLab was created to replace rushed, noisy workouts with an architectural wellness sanctuary where Reformer Pilates, Mindful Yoga, and Thermal Contrast Recovery work in harmony.",
+    aboutStoryEyebrow: "OUR FOUNDING STORY",
+    aboutStoryTitle: "Why We United Movement & Thermal Recovery Under One Roof",
+    aboutStoryP1:
+      "Across Jakarta, we saw dedicated movers rushing from high stress workdays into overcrowded fitness studios, pushing their bodies without individualized form guidance or structured recovery.",
+    aboutStoryP2:
+      "We designed PilatesLab Senopati as a calmer alternative. Every architectural detail, from sunlit limewash plaster arches and custom light oak Reformers to aromatic cedar infrared saunas and 8°C travertine cold plunges, is calibrated to help your body move better and recover deeper.",
+    aboutStoryP3:
+      "By capping Reformer classes at strictly 12 beds and backing every visit with a transparent IDR digital Credit Wallet, we honor both your physical alignment and your time.",
+    aboutValuesEyebrow: "WHAT DEFINES US",
+    aboutValuesTitle: "Four Principles Behind Every Session",
+    aboutCraftEyebrow: "MATERIALS, HYGIENE & SUSTAINABILITY",
+    aboutCraftTitle: "Thoughtful Craftsmanship in Every Detail",
+    aboutExploreTitle: "Continue Exploring PilatesLab",
+    aboutVisitTitle: "Visit Our Senopati Flagship",
   },
 };
 

@@ -14,6 +14,9 @@ import {
   Gift,
   History,
   LogOut,
+  Menu,
+  PanelLeftClose,
+  PanelLeftOpen,
   Plus,
   Printer,
   ShieldCheck,
@@ -79,6 +82,8 @@ export function MemberPortalClient() {
   const [data, setData] = useState<MemberOverviewPayload | null>(null);
   const [loading, setLoading] = useState(true);
   const [tab, setTab] = useState<PortalTab>("overview");
+  const [desktopSidebarOpen, setDesktopSidebarOpen] = useState(true);
+  const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [bookingFilter, setBookingFilter] = useState<"upcoming" | "waitlist" | "past">(
     "upcoming"
   );
@@ -276,12 +281,43 @@ export function MemberPortalClient() {
     : 24;
   const cancelIsFree = cancelHoursLeft >= (data.cancellationCutoffHours || 12);
 
+  const activeNavItem = navItems.find((i) => i.id === tab) || navItems[0];
+  const ActiveNavIcon = activeNavItem.icon;
+
   return (
     <div className="min-h-screen bg-oat text-ink flex flex-col">
-      {/* Dedicated Warm Tonal Portal Top Bar */}
-      <header className="sticky top-0 z-40 bg-camel border-b border-ink/12 shadow-ambient no-print">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 h-16 lg:h-[72px] flex items-center justify-between gap-2">
-          <div className="flex items-center gap-3 min-w-0">
+      {/* Full Width Warm Tonal Portal Top Bar */}
+      <header className="sticky top-0 z-40 w-full bg-camel border-b border-ink/12 shadow-ambient no-print">
+        <div className="w-full px-4 sm:px-6 h-16 lg:h-[72px] flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+            {/* Mobile Left Drawer Toggle */}
+            <button
+              type="button"
+              onClick={() => setMobileSidebarOpen((prev) => !prev)}
+              aria-label={t("common.toggleSidebar")}
+              aria-expanded={mobileSidebarOpen}
+              data-testid="member-mobile-sidebar-toggle"
+              className="lg:hidden inline-flex h-10 w-10 items-center justify-center rounded-pill border border-ink/25 bg-cream/75 text-ink hover:bg-cream transition-colors shrink-0"
+            >
+              <Menu className="h-5 w-5" />
+            </button>
+
+            {/* Desktop Docked Animated Sidebar Toggle */}
+            <button
+              type="button"
+              onClick={() => setDesktopSidebarOpen((prev) => !prev)}
+              aria-label={t("common.toggleSidebar")}
+              aria-expanded={desktopSidebarOpen}
+              data-testid="member-desktop-sidebar-toggle"
+              className="hidden lg:inline-flex h-10 w-10 items-center justify-center rounded-pill border border-ink/25 bg-cream/75 text-ink hover:bg-cream transition-colors shrink-0"
+            >
+              {desktopSidebarOpen ? (
+                <PanelLeftClose className="h-5 w-5" />
+              ) : (
+                <PanelLeftOpen className="h-5 w-5" />
+              )}
+            </button>
+
             <Link href="/" className="shrink-0">
               <BrandMark compact />
             </Link>
@@ -311,83 +347,223 @@ export function MemberPortalClient() {
         </div>
       </header>
 
-      {/* Mobile Horizontal Portal Tab Bar */}
-      <div className="lg:hidden sticky top-16 z-30 bg-cream-soft border-b border-ink/10 px-3 py-2 overflow-x-auto no-scrollbar no-print">
-        <div className="flex items-center gap-1.5 min-w-max">
-          {navItems.map((item) => {
-            const Icon = item.icon;
-            const active = tab === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => setTab(item.id)}
-                data-testid={`member-mobile-tab-${item.id}`}
-                className={`inline-flex items-center gap-1.5 rounded-pill px-3.5 min-h-[40px] text-xs font-semibold transition-colors ${
-                  active ? "bg-ink text-oat" : "bg-cream text-ink/80 border border-ink/10"
-                }`}
-              >
-                <Icon className="h-3.5 w-3.5" />
-                <span>{item.label}</span>
-              </button>
-            );
-          })}
+      {/* Mobile Compact Active Section Bar (opens animated left sidebar) */}
+      <div className="lg:hidden sticky top-16 z-30 bg-cream-soft border-b border-ink/10 px-4 py-2.5 flex items-center justify-between gap-2 no-print">
+        <div className="flex items-center gap-2 min-w-0">
+          <ActiveNavIcon className="h-4 w-4 text-espresso shrink-0" />
+          <span className="text-xs font-extrabold text-ink truncate">
+            {activeNavItem.label}
+          </span>
         </div>
+        <button
+          type="button"
+          onClick={() => setMobileSidebarOpen(true)}
+          className="inline-flex items-center gap-1.5 rounded-pill bg-cream border border-ink/15 px-3 py-1.5 text-xs font-bold text-espresso shrink-0"
+        >
+          <PanelLeftOpen className="h-3.5 w-3.5" />
+          <span>{t("common.expandSidebar")}</span>
+        </button>
       </div>
 
-      {/* Portal Main Workspace */}
-      <div className="mx-auto w-full max-w-7xl px-4 sm:px-6 py-6 sm:py-8 flex-1 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* Desktop Sidebar */}
-        <aside className="hidden lg:block lg:col-span-3 sticky top-24 space-y-4 no-print">
-          <div className="rounded-card bg-cream border border-ink/12 p-5 space-y-3">
-            <div>
-              <p className="text-xs text-ink/65">{t("memberPortal.welcome")}</p>
-              <h1 className="text-xl font-extrabold text-ink">{member.name}</h1>
-              <p className="text-xs text-ink/65 truncate">{member.email}</p>
+      {/* Mobile Smooth Animated Left Slide Over Sidebar Drawer */}
+      <div
+        aria-hidden={!mobileSidebarOpen}
+        data-mobile-open={mobileSidebarOpen ? "true" : "false"}
+        className={`fixed inset-0 z-50 lg:hidden flex transition-opacity duration-300 ease-in-out no-print ${
+          mobileSidebarOpen
+            ? "opacity-100 pointer-events-auto"
+            : "opacity-0 pointer-events-none"
+        }`}
+      >
+        <aside
+          role="dialog"
+          aria-modal={mobileSidebarOpen}
+          data-testid="member-mobile-sidebar-drawer"
+          className={`relative z-10 flex h-full w-[min(84vw,300px)] flex-col justify-between bg-camel border-r border-ink/15 p-4 overflow-y-auto transform transition-transform duration-300 ease-in-out ${
+            mobileSidebarOpen ? "translate-x-0" : "-translate-x-full"
+          }`}
+        >
+          <div className="space-y-4">
+            <div className="flex items-center justify-between pb-3 border-b border-ink/15">
+              <BrandMark compact />
+              <button
+                type="button"
+                onClick={() => setMobileSidebarOpen(false)}
+                aria-label={t("nav.closeMenu")}
+                data-testid="member-mobile-sidebar-close"
+                className="inline-flex h-10 w-10 items-center justify-center rounded-pill border border-ink/20 bg-cream text-ink"
+              >
+                <X className="h-5 w-5" />
+              </button>
             </div>
-            <span className="inline-block rounded-pill bg-oat px-3 py-1 text-xs font-bold text-espresso">
-              {bi(member.membership.planName)}
-            </span>
+
+            <div className="rounded-photo bg-cream border border-ink/12 p-4 space-y-2">
+              <p className="text-[11px] text-ink/65">{t("memberPortal.welcome")}</p>
+              <p className="text-base font-extrabold text-ink truncate">{member.name}</p>
+              <p className="text-xs text-ink/65 truncate">{member.email}</p>
+              <span className="inline-block rounded-pill bg-oat px-2.5 py-0.5 text-[11px] font-bold text-espresso">
+                {bi(member.membership.planName)}
+              </span>
+            </div>
+
+            <nav className="rounded-photo bg-cream border border-ink/12 p-2 space-y-1">
+              {navItems.map((item) => {
+                const Icon = item.icon;
+                const active = tab === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => {
+                      setTab(item.id);
+                      setMobileSidebarOpen(false);
+                    }}
+                    data-testid={`member-mobile-tab-${item.id}`}
+                    className={`w-full flex items-center gap-3 rounded-chip px-3.5 min-h-[46px] text-sm font-semibold transition-colors ${
+                      active ? "bg-ink text-oat" : "text-ink/85 hover:bg-oat"
+                    }`}
+                  >
+                    <Icon className="h-4 w-4 shrink-0" />
+                    <span>{item.label}</span>
+                  </button>
+                );
+              })}
+            </nav>
           </div>
 
-          <nav className="rounded-card bg-cream border border-ink/12 p-2.5 space-y-1">
-            {navItems.map((item) => {
-              const Icon = item.icon;
-              const active = tab === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => setTab(item.id)}
-                  data-testid={`member-tab-${item.id}`}
-                  className={`w-full flex items-center gap-3 rounded-chip px-3.5 min-h-[44px] text-sm font-semibold transition-colors ${
-                    active ? "bg-ink text-oat" : "text-ink/80 hover:bg-oat"
-                  }`}
-                >
-                  <Icon className="h-4 w-4 shrink-0" />
-                  <span>{item.label}</span>
-                </button>
-              );
-            })}
-          </nav>
+          <div className="pt-4 mt-4 border-t border-ink/15 space-y-2">
+            <Link
+              href="/schedule"
+              onClick={() => setMobileSidebarOpen(false)}
+              className="btn-pill-dark w-full text-xs"
+            >
+              {t("nav.bookClass")}
+            </Link>
+            <button
+              type="button"
+              onClick={handleSignOut}
+              className="btn-pill-outline w-full text-xs bg-cream/60"
+            >
+              <LogOut className="h-3.5 w-3.5" />
+              <span>{t("nav.signOut")}</span>
+            </button>
+          </div>
+        </aside>
+        <div
+          className="flex-1 bg-ink/45"
+          onClick={() => setMobileSidebarOpen(false)}
+          aria-hidden="true"
+        />
+      </div>
 
-          <Link href="/schedule" className="btn-pill-primary w-full text-sm">
-            {t("nav.bookClass")}
-          </Link>
+      {/* Full Bleed Docked Left Sidebar + Main Workspace */}
+      <div className="flex-1 flex w-full relative">
+        {/* Desktop Full Height Flush Left Docked Animated Sidebar */}
+        <aside
+          data-testid="member-desktop-sidebar"
+          data-sidebar-open={desktopSidebarOpen ? "true" : "false"}
+          aria-hidden={!desktopSidebarOpen}
+          className={`hidden lg:block shrink-0 bg-cream-soft border-r transition-[width,border-color] duration-300 ease-in-out overflow-hidden no-print ${
+            desktopSidebarOpen ? "w-72 border-ink/12" : "w-0 border-transparent"
+          }`}
+        >
+          <div
+            className={`w-72 sticky top-[72px] h-[calc(100vh-72px)] overflow-y-auto p-4 flex flex-col justify-between gap-4 transition-all duration-300 ease-in-out ${
+              desktopSidebarOpen
+                ? "translate-x-0 opacity-100"
+                : "-translate-x-6 opacity-0 pointer-events-none"
+            }`}
+          >
+            <div className="space-y-4">
+              <div className="rounded-photo bg-cream border border-ink/12 p-4 space-y-2.5">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="text-[11px] text-ink/65">{t("memberPortal.welcome")}</p>
+                    <h1 className="text-lg font-extrabold text-ink truncate">{member.name}</h1>
+                    <p className="text-xs text-ink/65 truncate">{member.email}</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setDesktopSidebarOpen(false)}
+                    aria-label={t("common.collapseSidebar")}
+                    className="inline-flex h-8 w-8 items-center justify-center rounded-pill bg-oat text-ink hover:bg-taupe hover:text-white transition-colors shrink-0"
+                  >
+                    <PanelLeftClose className="h-4 w-4" />
+                  </button>
+                </div>
+                <span className="inline-block rounded-pill bg-oat px-3 py-1 text-xs font-bold text-espresso">
+                  {bi(member.membership.planName)}
+                </span>
+              </div>
+
+              <nav className="space-y-1">
+                {navItems.map((item) => {
+                  const Icon = item.icon;
+                  const active = tab === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => setTab(item.id)}
+                      data-testid={`member-tab-${item.id}`}
+                      className={`w-full flex items-center gap-3 rounded-chip px-3.5 min-h-[44px] text-sm font-semibold transition-colors ${
+                        active
+                          ? "bg-ink text-oat"
+                          : "text-ink/80 hover:bg-cream hover:text-ink"
+                      }`}
+                    >
+                      <Icon className="h-4 w-4 shrink-0" />
+                      <span>{item.label}</span>
+                    </button>
+                  );
+                })}
+              </nav>
+            </div>
+
+            <div className="pt-3 border-t border-ink/10 space-y-2">
+              <Link href="/schedule" className="btn-pill-primary w-full text-xs">
+                {t("nav.bookClass")}
+              </Link>
+            </div>
+          </div>
         </aside>
 
         {/* Active Tab Content */}
-        <main className="lg:col-span-9 space-y-5 min-w-0">
-          {/* Mobile Greeting Header */}
-          <div className="lg:hidden flex items-center justify-between gap-2">
-            <div className="min-w-0">
-              <p className="text-xs text-ink/65">{t("memberPortal.welcome")}</p>
-              <h1 className="text-xl font-extrabold text-ink truncate">{member.name}</h1>
+        <main className="flex-1 min-w-0">
+          <div className="mx-auto w-full max-w-6xl px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-5">
+            {/* Desktop Collapsed Sidebar Reopen Strip */}
+            <div
+              className={`hidden lg:flex items-center justify-between gap-3 rounded-card bg-cream border border-ink/12 px-4 overflow-hidden transition-all duration-300 ease-in-out no-print ${
+                desktopSidebarOpen
+                  ? "max-h-0 py-0 opacity-0 border-transparent pointer-events-none !mt-0"
+                  : "max-h-20 py-2.5 opacity-100"
+              }`}
+            >
+              <div className="flex items-center gap-2.5">
+                <ActiveNavIcon className="h-4 w-4 text-espresso" />
+                <span className="text-sm font-extrabold text-ink">{activeNavItem.label}</span>
+                <span className="text-xs text-ink/60">· {member.name}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDesktopSidebarOpen(true)}
+                className="inline-flex items-center gap-1.5 rounded-pill bg-oat px-3.5 py-1.5 text-xs font-bold text-espresso hover:bg-taupe hover:text-white transition-colors"
+              >
+                <PanelLeftOpen className="h-3.5 w-3.5" />
+                <span>{t("common.expandSidebar")}</span>
+              </button>
             </div>
-            <Link href="/schedule" className="btn-pill-dark text-xs px-4 min-h-[40px] shrink-0">
-              {t("nav.bookClass")}
-            </Link>
-          </div>
+
+            {/* Mobile Greeting Header */}
+            <div className="lg:hidden flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <p className="text-xs text-ink/65">{t("memberPortal.welcome")}</p>
+                <h1 className="text-xl font-extrabold text-ink truncate">{member.name}</h1>
+              </div>
+              <Link href="/schedule" className="btn-pill-dark text-xs px-4 min-h-[40px] shrink-0">
+                {t("nav.bookClass")}
+              </Link>
+            </div>
 
           {actionBanner && (
             <div
@@ -1115,6 +1291,7 @@ export function MemberPortalClient() {
               </div>
             </div>
           )}
+          </div>
         </main>
       </div>
 

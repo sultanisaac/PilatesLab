@@ -65,32 +65,37 @@ export function Footer() {
             </h3>
             <ul className="space-y-2 text-sm">
               <li>
+                <Link href="/about" className="text-ink/80 hover:text-espresso transition-colors">
+                  {t("nav.about")}
+                </Link>
+              </li>
+              <li>
+                <Link href="/studio" className="text-ink/80 hover:text-espresso transition-colors">
+                  {t("nav.studio")}
+                </Link>
+              </li>
+              <li>
+                <Link href="/classes" className="text-ink/80 hover:text-espresso transition-colors">
+                  {t("nav.classes")}
+                </Link>
+              </li>
+              <li>
                 <Link href="/memberships" className="text-ink/80 hover:text-espresso transition-colors">
                   {t("nav.memberships")}
                 </Link>
               </li>
               <li>
                 <Link href="/schedule" className="text-ink/80 hover:text-espresso transition-colors">
-                  {t("nav.timetable")}
+                  {t("nav.bookClass")}
                 </Link>
               </li>
               <li>
-                <Link href="/checkout?plan=intro-discovery" className="text-ink/80 hover:text-espresso transition-colors">
-                  {t("hero.claimIntro")} (Rp 890.000)
-                </Link>
-              </li>
-              <li>
-                <Link href="/#classes" className="text-ink/80 hover:text-espresso transition-colors">
-                  {t("nav.classes")}
-                </Link>
-              </li>
-              <li>
-                <Link href="/#instructors" className="text-ink/80 hover:text-espresso transition-colors">
+                <Link href="/instructors" className="text-ink/80 hover:text-espresso transition-colors">
                   {t("nav.instructors")}
                 </Link>
               </li>
               <li>
-                <Link href="/#faq" className="text-ink/80 hover:text-espresso transition-colors">
+                <Link href="/faq" className="text-ink/80 hover:text-espresso transition-colors">
                   {t("nav.faq")}
                 </Link>
               </li>

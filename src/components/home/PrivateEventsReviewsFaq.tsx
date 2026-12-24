@@ -188,6 +188,7 @@ export function PrivateEventsReviewsFaq({
       </section>
 
       {/* Band 14: Comprehensive Studio FAQ Accordion */}
+      {siteConfig.faqs.length > 0 && (
       <section id="faq" className="mx-auto max-w-4xl px-4 sm:px-6 py-14 lg:py-20">
         <div className="text-center space-y-2 mb-10">
           <p className="text-xs font-bold uppercase tracking-widest text-espresso">
@@ -230,6 +231,7 @@ export function PrivateEventsReviewsFaq({
           })}
         </div>
       </section>
+      )}
 
       {/* Private Inquiry Modal */}
       {inquiryModalOpen && (

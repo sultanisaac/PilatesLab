@@ -105,8 +105,12 @@ let cachedAdapter: KVAdapter | null = null;
 export function getKV(): KVAdapter {
   if (cachedAdapter) return cachedAdapter;
 
-  const url = process.env.UPSTASH_REDIS_REST_URL?.trim();
-  const token = process.env.UPSTASH_REDIS_REST_TOKEN?.trim();
+  const url =
+    process.env.UPSTASH_REDIS_REST_URL?.trim() ||
+    process.env.KV_REST_API_URL?.trim();
+  const token =
+    process.env.UPSTASH_REDIS_REST_TOKEN?.trim() ||
+    process.env.KV_REST_API_TOKEN?.trim();
 
   if (url && token) {
     const client = new Redis({ url, token });

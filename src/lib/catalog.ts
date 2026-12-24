@@ -96,7 +96,7 @@ export const CLASS_CATALOG: ClassCatalogItem[] = [
     creditBucket: "reformer",
     creditCost: 1,
     creditLabel: { en: "1 Reformer Credit", id: "1 Kredit Reformer" },
-    image: "/images/hero-reformer-studio.jpg",
+    image: "/images/Reformer_jump_and_cardio_workout.jpg",
     summary: {
       en: "Energizing low impact plyometric jumpboard intervals paired with stabilizing abdominal sequences to elevate heart rate, lymphatic flow, and joint friendly stamina.",
       id: "Interval plyometrik jumpboard ramah sendi yang dipadukan latihan perut stabilisasi untuk meningkatkan detak jantung, aliran limfatik, dan stamina.",

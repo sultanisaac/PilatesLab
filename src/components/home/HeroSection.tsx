@@ -1,13 +1,142 @@
 "use client";
 
-import React from "react";
+import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowRight, Sparkles } from "lucide-react";
 import { useLanguage } from "@/lib/i18n/context";
 import type { SiteConfig } from "@/lib/types";
 
+interface NetworkInformationLike extends EventTarget {
+  effectiveType?: "slow-2g" | "2g" | "3g" | "4g" | string;
+  downlink?: number;
+  rtt?: number;
+  saveData?: boolean;
+}
+
+interface NavigatorWithConnection extends Navigator {
+  connection?: NetworkInformationLike;
+  mozConnection?: NetworkInformationLike;
+  webkitConnection?: NetworkInformationLike;
+}
+
+const HERO_IMAGE_SRC = "/Homepage/Hero-section.jpg";
+const HERO_VIDEO_SRC = "/Homepage/Hero-section.mp4";
+const VIDEO_STARTUP_TIMEOUT_MS = 3500;
+const VIDEO_STALL_TIMEOUT_MS = 4000;
+
+function getNetworkConnection(): NetworkInformationLike | undefined {
+  if (typeof navigator === "undefined") return undefined;
+  const nav = navigator as NavigatorWithConnection;
+  return nav.connection || nav.mozConnection || nav.webkitConnection;
+}
+
+function isGoodInternetConnection(): boolean {
+  if (typeof window === "undefined") return false;
+  if (typeof navigator !== "undefined" && navigator.onLine === false) return false;
+  if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    return false;
+  }
+
+  const conn = getNetworkConnection();
+  if (!conn) return true;
+
+  if (conn.saveData) return false;
+
+  const effective = conn.effectiveType?.toLowerCase();
+  if (effective === "slow-2g" || effective === "2g" || effective === "3g") {
+    return false;
+  }
+
+  if (typeof conn.downlink === "number" && conn.downlink > 0 && conn.downlink < 1.5) {
+    return false;
+  }
+
+  if (typeof conn.rtt === "number" && conn.rtt > 400) {
+    return false;
+  }
+
+  return true;
+}
+
 export function HeroSection({ siteConfig }: { siteConfig: SiteConfig }) {
   const { t, bi } = useLanguage();
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const startupTimerRef = useRef<number | null>(null);
+  const stallTimerRef = useRef<number | null>(null);
+
+  const [goodConnection, setGoodConnection] = useState(false);
+  const [videoReady, setVideoReady] = useState(false);
+  const [videoFallbackActive, setVideoFallbackActive] = useState(false);
+
+  const clearTimers = () => {
+    if (startupTimerRef.current !== null) {
+      window.clearTimeout(startupTimerRef.current);
+      startupTimerRef.current = null;
+    }
+    if (stallTimerRef.current !== null) {
+      window.clearTimeout(stallTimerRef.current);
+      stallTimerRef.current = null;
+    }
+  };
+
+  useEffect(() => {
+    const evaluateConnection = () => {
+      const fast = isGoodInternetConnection();
+      setGoodConnection(fast);
+      if (fast) {
+        setVideoFallbackActive(false);
+      } else {
+        setVideoReady(false);
+      }
+    };
+
+    evaluateConnection();
+
+    const conn = getNetworkConnection();
+    const motionQuery = window.matchMedia?.("(prefers-reduced-motion: reduce)");
+
+    conn?.addEventListener?.("change", evaluateConnection);
+    window.addEventListener("online", evaluateConnection);
+    window.addEventListener("offline", evaluateConnection);
+    motionQuery?.addEventListener?.("change", evaluateConnection);
+
+    return () => {
+      conn?.removeEventListener?.("change", evaluateConnection);
+      window.removeEventListener("online", evaluateConnection);
+      window.removeEventListener("offline", evaluateConnection);
+      motionQuery?.removeEventListener?.("change", evaluateConnection);
+    };
+  }, []);
+
+  const shouldMountVideo = goodConnection && !videoFallbackActive;
+
+  // Fallback to image if video takes too long to start playing on a slow connection
+  useEffect(() => {
+    clearTimers();
+    if (!shouldMountVideo) return;
+
+    const vid = videoRef.current;
+    if (vid) {
+      const playPromise = vid.play();
+      if (playPromise && typeof playPromise.catch === "function") {
+        playPromise.catch(() => {
+          setVideoFallbackActive(true);
+          setVideoReady(false);
+        });
+      }
+    }
+
+    if (!videoReady) {
+      startupTimerRef.current = window.setTimeout(() => {
+        setVideoFallbackActive(true);
+        setVideoReady(false);
+      }, VIDEO_STARTUP_TIMEOUT_MS);
+    }
+
+    return () => {
+      clearTimers();
+    };
+  }, [shouldMountVideo, videoReady]);
 
   const dockSteps = [
     { num: "01", title: t("funnel.dockStep1"), href: "/memberships" },
@@ -30,15 +159,57 @@ export function HeroSection({ siteConfig }: { siteConfig: SiteConfig }) {
         </Link>
       </div>
 
-      {/* Band 2: Full Bleed Architectural Hero */}
-      <section className="relative w-full overflow-hidden">
+      {/* Band 2: Full Bleed Architectural Hero (Adaptive Video + Image Fallback) */}
+      <section
+        className="relative w-full overflow-hidden"
+        data-hero-media-mode={shouldMountVideo && videoReady ? "video" : "image"}
+      >
         <div className="relative min-h-[560px] sm:min-h-[620px] lg:min-h-[680px] w-full flex flex-col justify-between">
-          {/* Background Studio Photography */}
+          {/* Instant Base Image Layer (Always shown immediately & for slow connections) */}
           <img
-            src="/images/hero-reformer-studio.jpg"
+            src={HERO_IMAGE_SRC}
             alt="PilatesLab Sunlit Oak Reformer Studio"
+            data-testid="hero-fallback-image"
+            fetchPriority="high"
             className="absolute inset-0 h-full w-full object-cover object-center"
           />
+
+          {/* Adaptive Background Video Layer (Loads & fades in only on good connections) */}
+          {shouldMountVideo && (
+            <video
+              ref={videoRef}
+              src={HERO_VIDEO_SRC}
+              poster={HERO_IMAGE_SRC}
+              autoPlay
+              muted
+              loop
+              playsInline
+              preload="auto"
+              aria-hidden="true"
+              data-testid="hero-bg-video"
+              onPlaying={() => {
+                clearTimers();
+                setVideoReady(true);
+              }}
+              onWaiting={() => {
+                if (stallTimerRef.current === null) {
+                  stallTimerRef.current = window.setTimeout(() => {
+                    setVideoFallbackActive(true);
+                    setVideoReady(false);
+                  }, VIDEO_STALL_TIMEOUT_MS);
+                }
+              }}
+              onError={() => {
+                clearTimers();
+                setVideoFallbackActive(true);
+                setVideoReady(false);
+              }}
+              className={`absolute inset-0 h-full w-full object-cover object-center transition-opacity duration-700 pointer-events-none ${
+                videoReady ? "opacity-100" : "opacity-0"
+              }`}
+            />
+          )}
+
           {/* Moon Studio Scrim */}
           <div
             className="absolute inset-0"

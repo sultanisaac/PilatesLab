@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
   Calendar,
+  CalendarDays,
   CalendarPlus,
   Check,
   Clock,
@@ -13,8 +14,8 @@ import {
   CreditCard,
   Gift,
   History,
+  List,
   LogOut,
-  Menu,
   PanelLeftClose,
   PanelLeftOpen,
   Plus,
@@ -43,6 +44,7 @@ import type {
   SafeMember,
 } from "@/lib/types";
 import { ConsistencyChart } from "./ConsistencyChart";
+import { MemberCalendarView } from "./MemberCalendarView";
 
 interface WaitlistSummary {
   sessionId: string;
@@ -83,7 +85,7 @@ export function MemberPortalClient() {
   const [loading, setLoading] = useState(true);
   const [tab, setTab] = useState<PortalTab>("overview");
   const [desktopSidebarOpen, setDesktopSidebarOpen] = useState(true);
-  const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+  const [bookingsView, setBookingsView] = useState<"calendar" | "list">("calendar");
   const [bookingFilter, setBookingFilter] = useState<"upcoming" | "waitlist" | "past">(
     "upcoming"
   );
@@ -256,13 +258,48 @@ export function MemberPortalClient() {
     );
   }
 
-  const navItems: { id: PortalTab; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
-    { id: "overview", label: t("memberPortal.tabOverview"), icon: Wallet },
-    { id: "bookings", label: t("memberPortal.tabBookings"), icon: Calendar },
-    { id: "ledger", label: t("memberPortal.tabLedger"), icon: History },
-    { id: "membership", label: t("memberPortal.tabMembership"), icon: Gift },
-    { id: "billing", label: t("memberPortal.tabBilling"), icon: CreditCard },
-    { id: "profile", label: t("memberPortal.tabProfile"), icon: User },
+  const navItems: {
+    id: PortalTab;
+    label: string;
+    shortLabel: string;
+    icon: React.ComponentType<{ className?: string }>;
+  }[] = [
+    {
+      id: "overview",
+      label: t("memberPortal.tabOverview"),
+      shortLabel: t("memberPortal.navShortOverview"),
+      icon: Wallet,
+    },
+    {
+      id: "bookings",
+      label: t("memberPortal.tabBookings"),
+      shortLabel: t("memberPortal.navShortBookings"),
+      icon: Calendar,
+    },
+    {
+      id: "ledger",
+      label: t("memberPortal.tabLedger"),
+      shortLabel: t("memberPortal.navShortLedger"),
+      icon: History,
+    },
+    {
+      id: "membership",
+      label: t("memberPortal.tabMembership"),
+      shortLabel: t("memberPortal.navShortMembership"),
+      icon: Gift,
+    },
+    {
+      id: "billing",
+      label: t("memberPortal.tabBilling"),
+      shortLabel: t("memberPortal.navShortBilling"),
+      icon: CreditCard,
+    },
+    {
+      id: "profile",
+      label: t("memberPortal.tabProfile"),
+      shortLabel: t("memberPortal.navShortProfile"),
+      icon: User,
+    },
   ];
 
   const totalWeeklySessions = member.weeklyConsistency.reduce(
@@ -290,18 +327,6 @@ export function MemberPortalClient() {
       <header className="sticky top-0 z-40 w-full bg-camel border-b border-ink/12 shadow-ambient no-print">
         <div className="w-full px-4 sm:px-6 h-16 lg:h-[72px] flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 sm:gap-3 min-w-0">
-            {/* Mobile Left Drawer Toggle */}
-            <button
-              type="button"
-              onClick={() => setMobileSidebarOpen((prev) => !prev)}
-              aria-label={t("common.toggleSidebar")}
-              aria-expanded={mobileSidebarOpen}
-              data-testid="member-mobile-sidebar-toggle"
-              className="lg:hidden inline-flex h-10 w-10 items-center justify-center rounded-pill border border-ink/25 bg-cream/75 text-ink hover:bg-cream transition-colors shrink-0"
-            >
-              <Menu className="h-5 w-5" />
-            </button>
-
             {/* Desktop Docked Animated Sidebar Toggle */}
             <button
               type="button"
@@ -346,115 +371,6 @@ export function MemberPortalClient() {
           </div>
         </div>
       </header>
-
-      {/* Mobile Compact Active Section Bar (opens animated left sidebar) */}
-      <div className="lg:hidden sticky top-16 z-30 bg-cream-soft border-b border-ink/10 px-4 py-2.5 flex items-center justify-between gap-2 no-print">
-        <div className="flex items-center gap-2 min-w-0">
-          <ActiveNavIcon className="h-4 w-4 text-espresso shrink-0" />
-          <span className="text-xs font-extrabold text-ink truncate">
-            {activeNavItem.label}
-          </span>
-        </div>
-        <button
-          type="button"
-          onClick={() => setMobileSidebarOpen(true)}
-          className="inline-flex items-center gap-1.5 rounded-pill bg-cream border border-ink/15 px-3 py-1.5 text-xs font-bold text-espresso shrink-0"
-        >
-          <PanelLeftOpen className="h-3.5 w-3.5" />
-          <span>{t("common.expandSidebar")}</span>
-        </button>
-      </div>
-
-      {/* Mobile Smooth Animated Left Slide Over Sidebar Drawer */}
-      <div
-        aria-hidden={!mobileSidebarOpen}
-        data-mobile-open={mobileSidebarOpen ? "true" : "false"}
-        className={`fixed inset-0 z-50 lg:hidden flex transition-opacity duration-300 ease-in-out no-print ${
-          mobileSidebarOpen
-            ? "opacity-100 pointer-events-auto"
-            : "opacity-0 pointer-events-none"
-        }`}
-      >
-        <aside
-          role="dialog"
-          aria-modal={mobileSidebarOpen}
-          data-testid="member-mobile-sidebar-drawer"
-          className={`relative z-10 flex h-full w-[min(84vw,300px)] flex-col justify-between bg-camel border-r border-ink/15 p-4 overflow-y-auto transform transition-transform duration-300 ease-in-out ${
-            mobileSidebarOpen ? "translate-x-0" : "-translate-x-full"
-          }`}
-        >
-          <div className="space-y-4">
-            <div className="flex items-center justify-between pb-3 border-b border-ink/15">
-              <BrandMark compact />
-              <button
-                type="button"
-                onClick={() => setMobileSidebarOpen(false)}
-                aria-label={t("nav.closeMenu")}
-                data-testid="member-mobile-sidebar-close"
-                className="inline-flex h-10 w-10 items-center justify-center rounded-pill border border-ink/20 bg-cream text-ink"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-
-            <div className="rounded-photo bg-cream border border-ink/12 p-4 space-y-2">
-              <p className="text-[11px] text-ink/65">{t("memberPortal.welcome")}</p>
-              <p className="text-base font-extrabold text-ink truncate">{member.name}</p>
-              <p className="text-xs text-ink/65 truncate">{member.email}</p>
-              <span className="inline-block rounded-pill bg-oat px-2.5 py-0.5 text-[11px] font-bold text-espresso">
-                {bi(member.membership.planName)}
-              </span>
-            </div>
-
-            <nav className="rounded-photo bg-cream border border-ink/12 p-2 space-y-1">
-              {navItems.map((item) => {
-                const Icon = item.icon;
-                const active = tab === item.id;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => {
-                      setTab(item.id);
-                      setMobileSidebarOpen(false);
-                    }}
-                    data-testid={`member-mobile-tab-${item.id}`}
-                    className={`w-full flex items-center gap-3 rounded-chip px-3.5 min-h-[46px] text-sm font-semibold transition-colors ${
-                      active ? "bg-ink text-oat" : "text-ink/85 hover:bg-oat"
-                    }`}
-                  >
-                    <Icon className="h-4 w-4 shrink-0" />
-                    <span>{item.label}</span>
-                  </button>
-                );
-              })}
-            </nav>
-          </div>
-
-          <div className="pt-4 mt-4 border-t border-ink/15 space-y-2">
-            <Link
-              href="/schedule"
-              onClick={() => setMobileSidebarOpen(false)}
-              className="btn-pill-dark w-full text-xs"
-            >
-              {t("nav.bookClass")}
-            </Link>
-            <button
-              type="button"
-              onClick={handleSignOut}
-              className="btn-pill-outline w-full text-xs bg-cream/60"
-            >
-              <LogOut className="h-3.5 w-3.5" />
-              <span>{t("nav.signOut")}</span>
-            </button>
-          </div>
-        </aside>
-        <div
-          className="flex-1 bg-ink/45"
-          onClick={() => setMobileSidebarOpen(false)}
-          aria-hidden="true"
-        />
-      </div>
 
       {/* Full Bleed Docked Left Sidebar + Main Workspace */}
       <div className="flex-1 flex w-full relative">
@@ -530,7 +446,7 @@ export function MemberPortalClient() {
 
         {/* Active Tab Content */}
         <main className="flex-1 min-w-0">
-          <div className="mx-auto w-full max-w-6xl px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-5">
+          <div className="mx-auto w-full max-w-6xl px-4 sm:px-6 lg:px-8 pt-5 pb-24 sm:pt-6 lg:py-8 space-y-5">
             {/* Desktop Collapsed Sidebar Reopen Strip */}
             <div
               className={`hidden lg:flex items-center justify-between gap-3 rounded-card bg-cream border border-ink/12 px-4 overflow-hidden transition-all duration-300 ease-in-out no-print ${
@@ -728,6 +644,7 @@ export function MemberPortalClient() {
                         <div className="flex items-center justify-between gap-2">
                           <span className="text-xs font-bold text-espresso">
                             {formatDateLocalized(b.date, lang)} · {b.startTime}
+                            {b.endTime ? ` ${lang === "id" ? "hingga" : "to"} ${b.endTime}` : ""}
                           </span>
                           <span className="rounded-pill bg-cream px-2.5 py-0.5 text-[11px] font-bold text-ink">
                             {b.spotLabel}
@@ -745,33 +662,73 @@ export function MemberPortalClient() {
             </div>
           )}
 
-          {/* TAB 2: BOOKINGS & WAITLIST */}
+          {/* TAB 2: BOOKINGS & WAITLIST (Personal Calendar + List View Switcher) */}
           {tab === "bookings" && (
             <div className="space-y-4">
-              <div className="flex flex-wrap gap-2">
-                {(
-                  [
-                    { id: "upcoming", label: `${t("memberPortal.filterUpcoming")} (${upcomingBookings.length})` },
-                    { id: "waitlist", label: `${t("memberPortal.filterWaitlist")} (${data.waitlists.length})` },
-                    { id: "past", label: `${t("memberPortal.filterPast")} (${pastBookings.length})` },
-                  ] as const
-                ).map((f) => (
+              {/* Calendar View | List View Toggle + List Filter Pills */}
+              <div className="flex flex-wrap items-center justify-between gap-2.5">
+                <div className="inline-flex rounded-pill bg-cream border border-ink/12 p-1 gap-1">
                   <button
-                    key={f.id}
                     type="button"
-                    onClick={() => setBookingFilter(f.id)}
-                    className={`rounded-pill px-4 min-h-[42px] text-xs sm:text-sm font-semibold ${
-                      bookingFilter === f.id
+                    onClick={() => setBookingsView("calendar")}
+                    data-testid="member-bookings-view-calendar"
+                    className={`inline-flex items-center gap-1.5 rounded-pill px-4 min-h-[38px] text-xs font-bold transition-colors ${
+                      bookingsView === "calendar"
                         ? "bg-ink text-oat"
-                        : "bg-cream border border-ink/12 text-ink"
+                        : "text-ink/80 hover:bg-oat"
                     }`}
                   >
-                    {f.label}
+                    <CalendarDays className="h-3.5 w-3.5" />
+                    <span>{t("memberPortal.viewCalendar")}</span>
                   </button>
-                ))}
+                  <button
+                    type="button"
+                    onClick={() => setBookingsView("list")}
+                    data-testid="member-bookings-view-list"
+                    className={`inline-flex items-center gap-1.5 rounded-pill px-4 min-h-[38px] text-xs font-bold transition-colors ${
+                      bookingsView === "list"
+                        ? "bg-ink text-oat"
+                        : "text-ink/80 hover:bg-oat"
+                    }`}
+                  >
+                    <List className="h-3.5 w-3.5" />
+                    <span>{t("memberPortal.viewList")}</span>
+                  </button>
+                </div>
+
+                {bookingsView === "list" && (
+                  <div className="flex flex-wrap gap-2">
+                    {(
+                      [
+                        { id: "upcoming", label: `${t("memberPortal.filterUpcoming")} (${upcomingBookings.length})` },
+                        { id: "waitlist", label: `${t("memberPortal.filterWaitlist")} (${data.waitlists.length})` },
+                        { id: "past", label: `${t("memberPortal.filterPast")} (${pastBookings.length})` },
+                      ] as const
+                    ).map((f) => (
+                      <button
+                        key={f.id}
+                        type="button"
+                        onClick={() => setBookingFilter(f.id)}
+                        className={`rounded-pill px-4 min-h-[40px] text-xs sm:text-sm font-semibold ${
+                          bookingFilter === f.id
+                            ? "bg-ink text-oat"
+                            : "bg-cream border border-ink/12 text-ink"
+                        }`}
+                      >
+                        {f.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
 
-              {bookingFilter === "waitlist" ? (
+              {bookingsView === "calendar" ? (
+                <MemberCalendarView
+                  bookings={data.bookings}
+                  waitlists={data.waitlists}
+                  onSelectCancel={setCancelTarget}
+                />
+              ) : bookingFilter === "waitlist" ? (
                 data.waitlists.length === 0 ? (
                   <div className="rounded-card bg-cream border border-ink/12 p-8 text-center text-sm text-ink/70">
                     {t("memberPortal.noWaitlist")}
@@ -840,8 +797,9 @@ export function MemberPortalClient() {
                             {bi(b.sessionTitle)}
                           </h3>
                           <p className="text-xs sm:text-sm text-ink/75">
-                            {formatDateLocalized(b.date, lang)} · {b.startTime} ({b.durationMin}{" "}
-                            {t("catalog.min")}) · {b.instructorName} · {bi(b.room)}
+                            {formatDateLocalized(b.date, lang)} · {b.startTime}
+                            {b.endTime ? ` ${lang === "id" ? "hingga" : "to"} ${b.endTime}` : ""}{" "}
+                            ({b.durationMin} {t("catalog.min")}) · {b.instructorName} · {bi(b.room)}
                           </p>
                         </div>
 
@@ -1403,6 +1361,43 @@ export function MemberPortalClient() {
           </div>
         </div>
       )}
+
+      {/* Mobile Fixed Bottom Navigation Bar (All 6 Member Tabs) */}
+      <nav
+        aria-label="Member portal navigation"
+        data-testid="member-mobile-bottom-nav"
+        className="fixed bottom-0 inset-x-0 z-40 lg:hidden bg-cream/95 backdrop-blur-md border-t border-ink/15 shadow-[0_-4px_20px_rgba(32,21,15,0.08)] no-print"
+        style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
+      >
+        <div className="grid grid-cols-6 gap-0.5 px-1.5 py-1.5">
+          {navItems.map((item) => {
+            const Icon = item.icon;
+            const active = tab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => {
+                  setTab(item.id);
+                  window.scrollTo({ top: 0, behavior: "smooth" });
+                }}
+                aria-current={active ? "page" : undefined}
+                data-testid={`member-mobile-tab-${item.id}`}
+                className={`min-h-[54px] rounded-chip px-1 py-1.5 flex flex-col items-center justify-center gap-1 transition-colors min-w-0 ${
+                  active
+                    ? "bg-ink text-oat"
+                    : "text-ink/75 hover:bg-oat hover:text-ink"
+                }`}
+              >
+                <Icon className="h-[18px] w-[18px] shrink-0" />
+                <span className="text-[10px] font-bold leading-none truncate max-w-full">
+                  {item.shortLabel}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </nav>
     </div>
   );
 }

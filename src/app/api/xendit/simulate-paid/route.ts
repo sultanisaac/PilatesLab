@@ -24,6 +24,7 @@ export async function POST(request: NextRequest) {
       invoice: result.invoice,
       member: sanitizeMember(result.member),
       createdBooking: result.createdBooking || null,
+      createdBookings: result.createdBookings || [],
       depositedSummary: result.depositedSummary,
     });
 
@@ -34,4 +35,3 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: message }, { status: 400 });
   }
 }
-

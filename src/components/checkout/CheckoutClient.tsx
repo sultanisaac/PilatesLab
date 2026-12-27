@@ -36,9 +36,14 @@ export function CheckoutClient({ plans }: { plans: PlanItem[] }) {
   const statusParam = searchParams.get("status");
   const refParam = searchParams.get("ref");
 
-  const [selectedSlug, setSelectedSlug] = useState<string>(
-    plans.some((p) => p.slug === planParam) ? planParam : plans[0]?.slug || "intro-discovery"
-  );
+  const [selectedSlug, setSelectedSlug] = useState<string>(() => {
+    if (planParam === "custom-multi-slot" && holdIdParam) {
+      return "custom-multi-slot";
+    }
+    return plans.some((p) => p.slug === planParam)
+      ? planParam
+      : plans[0]?.slug || "intro-discovery";
+  });
   const [selectedAddOns, setSelectedAddOns] = useState<string[]>([]);
   const [promoInput, setPromoInput] = useState("");
   const [appliedPromo, setAppliedPromo] = useState("");
@@ -55,10 +60,10 @@ export function CheckoutClient({ plans }: { plans: PlanItem[] }) {
   const [waiverAgreed, setWaiverAgreed] = useState(false);
   const [waiverSignature, setWaiverSignature] = useState("");
 
-  // Active Hold from Stage 2
+  // Active Hold from Stage 2 (supports single or multi-date / multi-block holds)
   const [holdData, setHoldData] = useState<{
     hold: SpotHold;
-    session: StudioSession;
+    session: StudioSession | null;
   } | null>(null);
   const [remainingSec, setRemainingSec] = useState<number>(0);
 
@@ -69,12 +74,47 @@ export function CheckoutClient({ plans }: { plans: PlanItem[] }) {
   const [paidResult, setPaidResult] = useState<{
     invoice: Invoice;
     createdBooking?: Booking | null;
+    createdBookings?: Booking[] | null;
     depositedSummary?: { reformer: number; yoga: number; recovery: number } | null;
   } | null>(null);
 
+  const customHoldPlan = useMemo<PlanItem | null>(() => {
+    if (!holdData?.hold) return null;
+    const totalSlots = holdData.hold.items?.length || 1;
+    const totalBlocks = holdData.hold.blocks?.length || 1;
+    const totalPrice = holdData.hold.totalDropInIDR || 360000;
+    return {
+      slug: "custom-multi-slot",
+      category: "pack",
+      name: {
+        en: `Selected Studio Sessions (${totalSlots} ${
+          totalSlots === 1 ? "hr" : "hrs"
+        } · ${totalBlocks} ${totalBlocks === 1 ? "block" : "blocks"})`,
+        id: `Sesi Studio Pilihan (${totalSlots} jam · ${totalBlocks} blok)`,
+      },
+      tagline: {
+        en: "Single invoice direct booking for all held time blocks",
+        id: "Satu tagihan langsung untuk seluruh blok waktu yang dikunci",
+      },
+      priceIDR: totalPrice,
+      billingCycle: "once",
+      validityDays: 30,
+      credits: { reformer: 0, yoga: 0, recovery: 0 },
+      bookingWindowDays: 365,
+      guestPassesPerPeriod: 0,
+      freezeAllowance: 0,
+      features: [],
+    };
+  }, [holdData]);
+
+  const selectablePlans = useMemo(
+    () => (customHoldPlan ? [customHoldPlan, ...plans] : plans),
+    [customHoldPlan, plans]
+  );
+
   const selectedPlan = useMemo(
-    () => plans.find((p) => p.slug === selectedSlug) || plans[0],
-    [plans, selectedSlug]
+    () => selectablePlans.find((p) => p.slug === selectedSlug) || selectablePlans[0],
+    [selectablePlans, selectedSlug]
   );
 
   // Sync user waiver name if logged in
@@ -96,8 +136,11 @@ export function CheckoutClient({ plans }: { plans: PlanItem[] }) {
         hold: SpotHold | null;
         session: StudioSession | null;
       };
-      if (data.hold && data.session) {
+      if (data.hold) {
         setHoldData({ hold: data.hold, session: data.session });
+        if (planParam === "custom-multi-slot") {
+          setSelectedSlug("custom-multi-slot");
+        }
         const diff = Math.max(
           0,
           Math.floor((new Date(data.hold.expiresAt).getTime() - Date.now()) / 1000)
@@ -108,7 +151,7 @@ export function CheckoutClient({ plans }: { plans: PlanItem[] }) {
     return () => {
       active = false;
     };
-  }, [holdIdParam]);
+  }, [holdIdParam, planParam]);
 
   // Hold Countdown Timer
   useEffect(() => {
@@ -132,6 +175,7 @@ export function CheckoutClient({ plans }: { plans: PlanItem[] }) {
         invoice?: Invoice;
         member?: SafeMember;
         createdBooking?: Booking | null;
+        createdBookings?: Booking[] | null;
         depositedSummary?: { reformer: number; yoga: number; recovery: number };
       };
       if (data.invoice && data.invoice.status === "PAID") {
@@ -139,6 +183,7 @@ export function CheckoutClient({ plans }: { plans: PlanItem[] }) {
         setPaidResult({
           invoice: data.invoice,
           createdBooking: data.createdBooking,
+          createdBookings: data.createdBookings,
           depositedSummary: data.depositedSummary,
         });
       }
@@ -258,6 +303,7 @@ export function CheckoutClient({ plans }: { plans: PlanItem[] }) {
       invoice?: Invoice;
       member?: SafeMember;
       createdBooking?: Booking | null;
+      createdBookings?: Booking[] | null;
       depositedSummary?: { reformer: number; yoga: number; recovery: number };
       error?: string;
     };
@@ -275,6 +321,7 @@ export function CheckoutClient({ plans }: { plans: PlanItem[] }) {
     setPaidResult({
       invoice: data.invoice,
       createdBooking: data.createdBooking,
+      createdBookings: data.createdBookings,
       depositedSummary: data.depositedSummary,
     });
   }
@@ -291,6 +338,7 @@ export function CheckoutClient({ plans }: { plans: PlanItem[] }) {
           <ReceiptView
             invoice={paidResult.invoice}
             createdBooking={paidResult.createdBooking}
+            createdBookings={paidResult.createdBookings}
             depositedSummary={paidResult.depositedSummary}
           />
         ) : (
@@ -309,23 +357,71 @@ export function CheckoutClient({ plans }: { plans: PlanItem[] }) {
             {holdData && (
               <div
                 data-testid="checkout-hold-banner"
-                className="rounded-card bg-espresso text-cream p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                className="rounded-card bg-espresso text-cream p-4 sm:p-5 space-y-3"
               >
-                <div className="space-y-0.5 min-w-0">
-                  <p className="text-sm sm:text-base font-extrabold">
-                    {t("checkout.holdBannerTitle")} {holdData.hold.spotLabel}{" "}
-                    {t("checkout.holdBannerFor")} {bi(holdData.session.title)} (
-                    {formatDateLocalized(holdData.session.date, lang)}{" "}
-                    {holdData.session.startTime})
-                  </p>
-                  <p className="text-xs text-oat">{t("checkout.holdBannerAuto")}</p>
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="space-y-0.5 min-w-0">
+                    {holdData.hold.blocks && holdData.hold.blocks.length > 1 ? (
+                      <p className="text-sm sm:text-base font-extrabold">
+                        {t("checkout.holdBannerTitle")} {holdData.hold.blocks.length}{" "}
+                        {lang === "id" ? "Blok Waktu" : "Time Blocks"} (
+                        {holdData.hold.items?.length || holdData.hold.blocks.length}{" "}
+                        {t("schedule.hoursUnit")})
+                      </p>
+                    ) : holdData.session ? (
+                      <p className="text-sm sm:text-base font-extrabold">
+                        {t("checkout.holdBannerTitle")} {holdData.hold.spotLabel}{" "}
+                        {t("checkout.holdBannerFor")} {bi(holdData.session.title)} (
+                        {formatDateLocalized(holdData.session.date, lang)}{" "}
+                        {holdData.hold.blocks?.[0]
+                          ? `${holdData.hold.blocks[0].startTime} ${
+                              lang === "id" ? "hingga" : "to"
+                            } ${holdData.hold.blocks[0].endTime}`
+                          : holdData.session.startTime}
+                        )
+                      </p>
+                    ) : (
+                      <p className="text-sm sm:text-base font-extrabold">
+                        {t("checkout.holdBannerTitle")} {holdData.hold.spotLabel}
+                      </p>
+                    )}
+                    <p className="text-xs text-oat">{t("checkout.holdBannerAuto")}</p>
+                  </div>
+                  <div className="inline-flex items-center gap-2 rounded-pill bg-cream text-espresso px-4 py-1.5 text-xs font-extrabold shrink-0 self-start sm:self-center">
+                    <Clock className="h-4 w-4" />
+                    <span>
+                      {t("checkout.holdTimerLabel")} {holdMins}:{holdSecs}
+                    </span>
+                  </div>
                 </div>
-                <div className="inline-flex items-center gap-2 rounded-pill bg-cream text-espresso px-4 py-1.5 text-xs font-extrabold shrink-0 self-start sm:self-center">
-                  <Clock className="h-4 w-4" />
-                  <span>
-                    {t("checkout.holdTimerLabel")} {holdMins}:{holdSecs}
-                  </span>
-                </div>
+
+                {holdData.hold.blocks && holdData.hold.blocks.length > 0 && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-2 border-t border-cream/20">
+                    {holdData.hold.blocks.map((block) => (
+                      <div
+                        key={block.blockId}
+                        data-testid={`checkout-held-block-${block.blockId}`}
+                        className="rounded-chip bg-cream/12 border border-cream/20 px-3 py-2 text-xs flex items-center justify-between gap-2"
+                      >
+                        <div className="min-w-0">
+                          <p className="font-bold text-cream truncate">
+                            {formatDateLocalized(block.date, lang)} · {block.startTime}{" "}
+                            {lang === "id" ? "hingga" : "to"} {block.endTime}
+                          </p>
+                          <p className="text-[11px] text-oat truncate">
+                            {bi(block.title)} · {block.spotLabel}
+                          </p>
+                        </div>
+                        <span className="rounded-pill bg-cream text-espresso px-2 py-0.5 text-[10px] font-extrabold shrink-0">
+                          {block.slotCount}{" "}
+                          {block.slotCount === 1
+                            ? t("schedule.hourUnit")
+                            : t("schedule.hoursUnit")}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
             )}
 
@@ -347,7 +443,7 @@ export function CheckoutClient({ plans }: { plans: PlanItem[] }) {
                     {t("checkout.sectionPlan")}
                   </h2>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                    {plans.map((p) => {
+                    {selectablePlans.map((p) => {
                       const active = p.slug === selectedPlan?.slug;
                       return (
                         <button
@@ -701,24 +797,79 @@ export function CheckoutClient({ plans }: { plans: PlanItem[] }) {
                       </div>
                     </div>
 
+                    {holdData?.hold.blocks && holdData.hold.blocks.length > 0 && (
+                      <div className="rounded-chip bg-oat/75 border border-ink/10 p-3 space-y-1.5">
+                        <p className="text-[11px] font-bold uppercase tracking-wider text-espresso">
+                          {t("schedule.summaryBlocksLabel")} ({holdData.hold.blocks.length})
+                        </p>
+                        <div className="space-y-1.5">
+                          {holdData.hold.blocks.map((block) => (
+                            <div
+                              key={block.blockId}
+                              className="flex items-start justify-between gap-2 text-xs"
+                            >
+                              <div className="min-w-0">
+                                <p className="font-bold text-ink truncate">
+                                  {formatDateLocalized(block.date, lang)} · {block.startTime}{" "}
+                                  {lang === "id" ? "hingga" : "to"} {block.endTime}
+                                </p>
+                                <p className="text-[11px] text-ink/70 truncate">
+                                  {bi(block.title)} · {block.spotLabel}
+                                </p>
+                              </div>
+                              <span className="font-bold text-espresso shrink-0">
+                                {formatIDR(block.totalPriceIDR)}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
                     {selectedPlan && (
                       <div className="rounded-chip bg-oat p-3.5 space-y-1.5 text-xs">
-                        <p className="font-bold text-espresso flex items-center gap-1.5">
-                          <Wallet className="h-3.5 w-3.5" />
-                          <span>{t("checkout.creditsDeposited")}</span>
-                        </p>
-                        <p className="font-semibold text-ink">
-                          {selectedPlan.credits.unlimitedClasses
-                            ? `${t("pricing.unlimited")} Reformer & Yoga`
-                            : `${selectedPlan.credits.reformer} Reformer / Yoga`}
-                          {selectedPlan.credits.recovery > 0
-                            ? ` + ${selectedPlan.credits.recovery} Recovery`
-                            : ""}
-                        </p>
-                        <p className="text-ink/65">
-                          {t("checkout.validityLabel")}:{" "}
-                          {formatFullDateLocalized(expiryPreviewDate, lang)}
-                        </p>
+                        {selectedPlan.slug === "custom-multi-slot" && holdData ? (
+                          <>
+                            <p className="font-bold text-espresso flex items-center gap-1.5">
+                              <Wallet className="h-3.5 w-3.5" />
+                              <span>
+                                {lang === "id"
+                                  ? "Konfirmasi Langsung Blok Waktu"
+                                  : "Direct Multi Block Confirmation"}
+                              </span>
+                            </p>
+                            <p className="font-semibold text-ink">
+                              {lang === "id"
+                                ? `${holdData.hold.blocks?.length || 1} blok waktu (${
+                                    holdData.hold.items?.length || 1
+                                  } jam) otomatis terkonfirmasi dalam satu tagihan Xendit IDR.`
+                                : `${holdData.hold.blocks?.length || 1} time ${
+                                    (holdData.hold.blocks?.length || 1) === 1 ? "block" : "blocks"
+                                  } (${
+                                    holdData.hold.items?.length || 1
+                                  } hrs) confirmed automatically on a single Xendit IDR invoice.`}
+                            </p>
+                          </>
+                        ) : (
+                          <>
+                            <p className="font-bold text-espresso flex items-center gap-1.5">
+                              <Wallet className="h-3.5 w-3.5" />
+                              <span>{t("checkout.creditsDeposited")}</span>
+                            </p>
+                            <p className="font-semibold text-ink">
+                              {selectedPlan.credits.unlimitedClasses
+                                ? `${t("pricing.unlimited")} Reformer & Yoga`
+                                : `${selectedPlan.credits.reformer} Reformer / Yoga`}
+                              {selectedPlan.credits.recovery > 0
+                                ? ` + ${selectedPlan.credits.recovery} Recovery`
+                                : ""}
+                            </p>
+                            <p className="text-ink/65">
+                              {t("checkout.validityLabel")}:{" "}
+                              {formatFullDateLocalized(expiryPreviewDate, lang)}
+                            </p>
+                          </>
+                        )}
                       </div>
                     )}
 

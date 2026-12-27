@@ -1,5 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getAllSessions, getInstructors } from "@/lib/redis";
+import {
+  getAllSessions,
+  getHeldSpotsForSession,
+  getInstructors,
+  getSessionsForDate,
+} from "@/lib/redis";
 
 export const dynamic = "force-dynamic";
 
@@ -11,16 +16,13 @@ export async function GET(request: NextRequest) {
   const level = searchParams.get("level");
   const classSlug = searchParams.get("classSlug");
 
-  const [allSessions, instructors] = await Promise.all([
-    getAllSessions(),
+  const [rawSessions, instructors] = await Promise.all([
+    date ? getSessionsForDate(date) : getAllSessions(),
     getInstructors(),
   ]);
 
-  let sessions = allSessions.filter((s) => s.status === "active");
+  let sessions = rawSessions.filter((s) => s.status === "active");
 
-  if (date) {
-    sessions = sessions.filter((s) => s.date === date);
-  }
   if (modality && modality !== "all") {
     sessions = sessions.filter((s) => s.modality === modality);
   }
@@ -34,6 +36,18 @@ export async function GET(request: NextRequest) {
     sessions = sessions.filter((s) => s.classSlug === classSlug);
   }
 
-  return NextResponse.json({ sessions, instructors });
-}
+  // Attach currently held spots per session so UI avoids conflicts in real time
+  const heldBySession: Record<string, number[]> = {};
+  if (date) {
+    const heldResults = await Promise.all(
+      sessions.map((s) => getHeldSpotsForSession(s.id, s.capacity))
+    );
+    sessions.forEach((s, idx) => {
+      if (heldResults[idx].length > 0) {
+        heldBySession[s.id] = heldResults[idx];
+      }
+    });
+  }
 
+  return NextResponse.json({ sessions, instructors, heldBySession });
+}

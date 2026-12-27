@@ -26,7 +26,8 @@ export function FunnelStepper({ activeStep }: { activeStep: 1 | 2 | 3 | 4 }) {
               <Link
                 key={step.num}
                 href={step.href}
-                className={`flex items-center justify-center sm:justify-start gap-2 rounded-pill px-2 sm:px-3.5 py-2 min-h-[40px] text-xs font-semibold transition-colors min-w-0 ${
+                aria-label={`${step.num}. ${step.label}`}
+                className={`flex items-center justify-center md:justify-start gap-2 rounded-pill px-2 sm:px-3.5 py-2 min-h-[40px] text-xs font-semibold transition-colors min-w-0 ${
                   isActive
                     ? "bg-ink text-oat"
                     : isCompleted
@@ -46,15 +47,6 @@ export function FunnelStepper({ activeStep }: { activeStep: 1 | 2 | 3 | 4 }) {
                   {isCompleted ? <Check className="h-3 w-3" /> : step.num}
                 </span>
                 <span className="hidden md:inline truncate">{step.label}</span>
-                <span className="md:hidden text-[11px] truncate">
-                  {step.num === 1
-                    ? "1"
-                    : step.num === 2
-                      ? "2"
-                      : step.num === 3
-                        ? "3"
-                        : "4"}
-                </span>
               </Link>
             );
           })}

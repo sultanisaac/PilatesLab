@@ -6,6 +6,7 @@ import {
   getMemberById,
   markInvoicePaidAndProvision,
 } from "@/lib/redis";
+import type { Booking } from "@/lib/types";
 import { fetchXenditInvoiceStatus } from "@/lib/xendit";
 
 export const dynamic = "force-dynamic";
@@ -33,20 +34,27 @@ export async function GET(request: NextRequest) {
         invoice: provisioned.invoice,
         member: sanitizeMember(provisioned.member),
         createdBooking: provisioned.createdBooking || null,
+        createdBookings: provisioned.createdBookings || [],
         depositedSummary: provisioned.depositedSummary,
       });
     }
   }
 
   const member = await getMemberById(invoice.memberId);
-  const createdBooking = invoice.createdBookingId
-    ? await getBookingById(invoice.createdBookingId)
-    : null;
+  const bookingIds =
+    invoice.createdBookingIds && invoice.createdBookingIds.length > 0
+      ? invoice.createdBookingIds
+      : invoice.createdBookingId
+        ? [invoice.createdBookingId]
+        : [];
+  const createdBookings = (
+    await Promise.all(bookingIds.map((bId) => getBookingById(bId)))
+  ).filter((b): b is Booking => Boolean(b));
 
   return NextResponse.json({
     invoice,
     member: member ? sanitizeMember(member) : null,
-    createdBooking,
+    createdBooking: createdBookings[0] || null,
+    createdBookings,
   });
 }
-

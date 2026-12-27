@@ -5,10 +5,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   Activity,
-  AlertTriangle,
   Calendar,
   Check,
-  CheckCircle2,
   ClipboardCheck,
   Copy,
   CreditCard,
@@ -16,7 +14,6 @@ import {
   FileEdit,
   LayoutDashboard,
   LogOut,
-  Menu,
   PanelLeftClose,
   PanelLeftOpen,
   Plus,
@@ -28,11 +25,7 @@ import {
   Wallet,
   X,
 } from "lucide-react";
-import {
-  formatDateLocalized,
-  formatFullDateLocalized,
-  formatIDR,
-} from "@/lib/currency";
+import { formatFullDateLocalized, formatIDR } from "@/lib/currency";
 import { useLanguage } from "@/lib/i18n/context";
 import { useAuth } from "@/components/layout/AuthContext";
 import { BrandMark } from "@/components/layout/BrandMark";
@@ -49,6 +42,8 @@ import type {
   StudioSession,
 } from "@/lib/types";
 import { AdminAttendanceChart, AdminRevenueChart } from "./AdminCharts";
+import { AdminFrontDeskBoard } from "./AdminFrontDeskBoard";
+import { AdminTimetableCalendar } from "./AdminTimetableCalendar";
 
 interface AdminOverviewPayload {
   kpis: {
@@ -94,20 +89,11 @@ export function AdminConsoleClient() {
   const [loading, setLoading] = useState(true);
   const [tab, setTab] = useState<AdminTab>("overview");
   const [desktopSidebarOpen, setDesktopSidebarOpen] = useState(true);
-  const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [toast, setToast] = useState("");
 
-  // Front Desk Check In State
+  // Front Desk Check In State (synced when jumping from Timetable Calendar)
+  const [checkInDate, setCheckInDate] = useState("");
   const [selectedSessionId, setSelectedSessionId] = useState("");
-
-  // Timetable Builder Form
-  const [newClassTitleEn, setNewClassTitleEn] = useState("Reformer Core Alignment");
-  const [newClassTitleId, setNewClassTitleId] = useState("Reformer Penyelarasan Inti");
-  const [newClassModality, setNewClassModality] = useState<CreditBucket>("reformer");
-  const [newClassInstructorId, setNewClassInstructorId] = useState("inst-sinta");
-  const [newClassDate, setNewClassDate] = useState(() => new Date().toISOString().slice(0, 10));
-  const [newClassTime, setNewClassTime] = useState("11:30");
-  const [newClassCapacity, setNewClassCapacity] = useState(12);
 
   // Members & Credit Adjuster
   const [memberSearch, setMemberSearch] = useState("");
@@ -191,20 +177,6 @@ export function AdminConsoleClient() {
     void fetchAdminData();
   }, [fetchAdminData]);
 
-  const activeSession = useMemo(() => {
-    if (!data) return null;
-    return (
-      data.sessions.find((s) => s.id === selectedSessionId) || data.sessions[0] || null
-    );
-  }, [data, selectedSessionId]);
-
-  const sessionBookings = useMemo(() => {
-    if (!data || !activeSession) return [];
-    return data.bookings
-      .filter((b) => b.sessionId === activeSession.id)
-      .sort((a, b) => a.spot - b.spot);
-  }, [data, activeSession]);
-
   const filteredMembers = useMemo(() => {
     if (!data) return [];
     const q = memberSearch.trim().toLowerCase();
@@ -263,37 +235,6 @@ export function AdminConsoleClient() {
       `Promoted ${payload.booking?.memberName} to ${payload.booking?.spotLabel}.`
     );
     await fetchAdminData();
-  }
-
-  async function handleCreateSession(e: React.FormEvent) {
-    e.preventDefault();
-    const res = await fetch("/api/admin/schedule", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        titleEn: newClassTitleEn,
-        titleId: newClassTitleId,
-        modality: newClassModality,
-        instructorId: newClassInstructorId,
-        date: newClassDate,
-        startTime: newClassTime,
-        capacity: newClassCapacity,
-      }),
-    });
-    if (res.ok) {
-      showToast(`Published ${newClassTitleEn} to live timetable.`);
-      await fetchAdminData();
-    }
-  }
-
-  async function handleCancelSession(sessionId: string) {
-    const res = await fetch(`/api/admin/schedule?sessionId=${encodeURIComponent(sessionId)}`, {
-      method: "DELETE",
-    });
-    if (res.ok) {
-      showToast("Session cancelled and all booked credits refunded.");
-      await fetchAdminData();
-    }
   }
 
   async function handleAdjustCredits(e: React.FormEvent) {
@@ -445,15 +386,60 @@ export function AdminConsoleClient() {
     );
   }
 
-  const tabs: { id: AdminTab; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
-    { id: "overview", label: t("admin.tabOverview"), icon: LayoutDashboard },
-    { id: "checkin", label: t("admin.tabCheckIn"), icon: ClipboardCheck },
-    { id: "timetable", label: t("admin.tabTimetable"), icon: Calendar },
-    { id: "members", label: t("admin.tabMembers"), icon: Users },
-    { id: "billing", label: t("admin.tabBilling"), icon: CreditCard },
-    { id: "team", label: t("admin.tabTeam"), icon: ShieldCheck },
-    { id: "cms", label: t("admin.tabCms"), icon: FileEdit },
-    { id: "settings", label: t("admin.tabSettings"), icon: Settings },
+  const tabs: {
+    id: AdminTab;
+    label: string;
+    shortLabel: string;
+    icon: React.ComponentType<{ className?: string }>;
+  }[] = [
+    {
+      id: "overview",
+      label: t("admin.tabOverview"),
+      shortLabel: t("admin.navShortOverview"),
+      icon: LayoutDashboard,
+    },
+    {
+      id: "checkin",
+      label: t("admin.tabCheckIn"),
+      shortLabel: t("admin.navShortCheckIn"),
+      icon: ClipboardCheck,
+    },
+    {
+      id: "timetable",
+      label: t("admin.tabTimetable"),
+      shortLabel: t("admin.navShortTimetable"),
+      icon: Calendar,
+    },
+    {
+      id: "members",
+      label: t("admin.tabMembers"),
+      shortLabel: t("admin.navShortMembers"),
+      icon: Users,
+    },
+    {
+      id: "billing",
+      label: t("admin.tabBilling"),
+      shortLabel: t("admin.navShortBilling"),
+      icon: CreditCard,
+    },
+    {
+      id: "team",
+      label: t("admin.tabTeam"),
+      shortLabel: t("admin.navShortTeam"),
+      icon: ShieldCheck,
+    },
+    {
+      id: "cms",
+      label: t("admin.tabCms"),
+      shortLabel: t("admin.navShortCms"),
+      icon: FileEdit,
+    },
+    {
+      id: "settings",
+      label: t("admin.tabSettings"),
+      shortLabel: t("admin.navShortSettings"),
+      icon: Settings,
+    },
   ];
 
   const activeTabItem = tabs.find((i) => i.id === tab) || tabs[0];
@@ -465,18 +451,6 @@ export function AdminConsoleClient() {
       <header className="sticky top-0 z-40 w-full bg-camel border-b border-ink/12 shadow-ambient">
         <div className="w-full px-4 sm:px-6 h-16 lg:h-[72px] flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 sm:gap-3 min-w-0">
-            {/* Mobile Left Drawer Toggle */}
-            <button
-              type="button"
-              onClick={() => setMobileSidebarOpen((prev) => !prev)}
-              aria-label={t("common.toggleSidebar")}
-              aria-expanded={mobileSidebarOpen}
-              data-testid="admin-mobile-sidebar-toggle"
-              className="lg:hidden inline-flex h-10 w-10 items-center justify-center rounded-pill border border-ink/25 bg-cream/75 text-ink hover:bg-cream transition-colors shrink-0"
-            >
-              <Menu className="h-5 w-5" />
-            </button>
-
             {/* Desktop Docked Animated Sidebar Toggle */}
             <button
               type="button"
@@ -523,117 +497,6 @@ export function AdminConsoleClient() {
           </div>
         </div>
       </header>
-
-      {/* Mobile Compact Active Module Bar (opens animated left sidebar) */}
-      <div className="lg:hidden sticky top-16 z-30 bg-cream-soft border-b border-ink/10 px-4 py-2.5 flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2 min-w-0">
-          <ActiveTabIcon className="h-4 w-4 text-espresso shrink-0" />
-          <span className="text-xs font-extrabold text-ink truncate">
-            {activeTabItem.label}
-          </span>
-        </div>
-        <button
-          type="button"
-          onClick={() => setMobileSidebarOpen(true)}
-          className="inline-flex items-center gap-1.5 rounded-pill bg-cream border border-ink/15 px-3 py-1.5 text-xs font-bold text-espresso shrink-0"
-        >
-          <PanelLeftOpen className="h-3.5 w-3.5" />
-          <span>{t("common.expandSidebar")}</span>
-        </button>
-      </div>
-
-      {/* Mobile Smooth Animated Left Slide Over Sidebar Drawer */}
-      <div
-        aria-hidden={!mobileSidebarOpen}
-        data-mobile-open={mobileSidebarOpen ? "true" : "false"}
-        className={`fixed inset-0 z-50 lg:hidden flex transition-opacity duration-300 ease-in-out ${
-          mobileSidebarOpen
-            ? "opacity-100 pointer-events-auto"
-            : "opacity-0 pointer-events-none"
-        }`}
-      >
-        <aside
-          role="dialog"
-          aria-modal={mobileSidebarOpen}
-          data-testid="admin-mobile-sidebar-drawer"
-          className={`relative z-10 flex h-full w-[min(84vw,300px)] flex-col justify-between bg-camel border-r border-ink/15 p-4 overflow-y-auto transform transition-transform duration-300 ease-in-out ${
-            mobileSidebarOpen ? "translate-x-0" : "-translate-x-full"
-          }`}
-        >
-          <div className="space-y-4">
-            <div className="flex items-center justify-between pb-3 border-b border-ink/15">
-              <BrandMark compact />
-              <button
-                type="button"
-                onClick={() => setMobileSidebarOpen(false)}
-                aria-label={t("nav.closeMenu")}
-                data-testid="admin-mobile-sidebar-close"
-                className="inline-flex h-10 w-10 items-center justify-center rounded-pill border border-ink/20 bg-cream text-ink"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-
-            <div className="rounded-photo bg-cream border border-ink/12 p-4 space-y-1">
-              <p className="text-[11px] font-bold uppercase tracking-wider text-espresso">
-                {t("admin.title")}
-              </p>
-              <p className="text-base font-extrabold text-ink">Sinta Wijaya</p>
-              <p className="text-xs text-ink/65">
-                Storage: {data.storageMode === "upstash" ? "Upstash Redis" : "Local Memory KV"}
-              </p>
-            </div>
-
-            <nav className="rounded-photo bg-cream border border-ink/12 p-2 space-y-1">
-              {tabs.map((item) => {
-                const Icon = item.icon;
-                const active = tab === item.id;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => {
-                      setTab(item.id);
-                      setMobileSidebarOpen(false);
-                    }}
-                    data-testid={`admin-mobile-tab-${item.id}`}
-                    className={`w-full flex items-center gap-3 rounded-chip px-3.5 min-h-[46px] text-sm font-semibold transition-colors ${
-                      active ? "bg-ink text-oat" : "text-ink/85 hover:bg-oat"
-                    }`}
-                  >
-                    <Icon className="h-4 w-4 shrink-0" />
-                    <span className="truncate">{item.label}</span>
-                  </button>
-                );
-              })}
-            </nav>
-          </div>
-
-          <div className="pt-4 mt-4 border-t border-ink/15 space-y-2">
-            <Link
-              href="/"
-              onClick={() => setMobileSidebarOpen(false)}
-              className="btn-pill-outline w-full text-xs bg-cream/70"
-            >
-              <ExternalLink className="h-3.5 w-3.5" />
-              <span>{t("adminLogin.backToSite")}</span>
-            </Link>
-            <button
-              type="button"
-              onClick={handleSignOut}
-              className="btn-pill-dark w-full text-xs"
-            >
-              <LogOut className="h-3.5 w-3.5" />
-              <span>{t("nav.signOut")}</span>
-            </button>
-          </div>
-        </aside>
-        <div
-          className="flex-1 bg-ink/45"
-          onClick={() => setMobileSidebarOpen(false)}
-          aria-hidden="true"
-        />
-      </div>
 
       {/* Full Bleed Docked Left Sidebar + Main Workspace */}
       <div className="flex-1 flex w-full relative">
@@ -711,7 +574,7 @@ export function AdminConsoleClient() {
 
         {/* Active Admin Module */}
         <main className="flex-1 min-w-0">
-          <div className="mx-auto w-full max-w-6xl px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-5">
+          <div className="mx-auto w-full max-w-6xl px-4 sm:px-6 lg:px-8 pt-5 pb-24 sm:pt-6 lg:py-8 space-y-5">
             {/* Desktop Collapsed Sidebar Reopen Strip */}
             <div
               className={`hidden lg:flex items-center justify-between gap-3 rounded-card bg-cream border border-ink/12 px-4 overflow-hidden transition-all duration-300 ease-in-out ${
@@ -801,292 +664,31 @@ export function AdminConsoleClient() {
             </div>
           )}
 
-          {/* MODULE 2: FRONT DESK CHECK IN & WAITLIST PROMOTION */}
+          {/* MODULE 2: FRONT DESK CHECK IN & LIVE FLOOR MAP */}
           {tab === "checkin" && (
-            <div className="space-y-5">
-              <div className="rounded-card bg-cream border border-ink/12 p-5 space-y-3">
-                <label className="block text-xs font-bold uppercase tracking-wider text-espresso">
-                  {t("admin.selectSession")}
-                </label>
-                <select
-                  value={selectedSessionId}
-                  onChange={(e) => setSelectedSessionId(e.target.value)}
-                  data-testid="admin-session-selector"
-                  className="w-full min-h-[46px] rounded-chip border border-ink/20 bg-white px-3.5 text-sm font-semibold text-ink"
-                >
-                  {data.sessions
-                    .filter((s) => s.status === "active")
-                    .map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {formatDateLocalized(s.date, lang)} {s.startTime} · {bi(s.title)} (
-                        {Object.keys(s.bookedSpots).length}/{s.capacity} booked
-                        {s.waitlist.length > 0 ? ` · ${s.waitlist.length} waitlist` : ""})
-                      </option>
-                    ))}
-                </select>
-              </div>
-
-              {activeSession && (
-                <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-                  {/* Roster */}
-                  <div className="lg:col-span-8 space-y-3">
-                    <h2 className="text-base font-extrabold text-ink">
-                      {bi(activeSession.title)} · {activeSession.instructorName}
-                    </h2>
-                    {sessionBookings.length === 0 ? (
-                      <div className="rounded-card bg-cream border border-ink/12 p-6 text-sm text-ink/65">
-                        No booked members in this session yet.
-                      </div>
-                    ) : (
-                      sessionBookings.map((b) => (
-                        <div
-                          key={b.id}
-                          data-testid={`admin-roster-booking-${b.id}`}
-                          className="rounded-card bg-cream border border-ink/12 p-4 space-y-3"
-                        >
-                          <div className="flex flex-wrap items-start justify-between gap-2">
-                            <div className="space-y-1 min-w-0">
-                              <div className="flex flex-wrap items-center gap-2">
-                                <span className="rounded-pill bg-ink text-oat px-2.5 py-0.5 text-xs font-bold">
-                                  {b.spotLabel}
-                                </span>
-                                <span className="text-sm font-extrabold text-ink">
-                                  {b.memberName}
-                                </span>
-                                <span
-                                  className={`rounded-pill px-2.5 py-0.5 text-[11px] font-bold ${
-                                    b.status === "checked_in"
-                                      ? "bg-status-ok-bg text-status-ok"
-                                      : b.status === "confirmed"
-                                        ? "bg-oat text-espresso"
-                                        : "bg-status-err-bg text-status-err"
-                                  }`}
-                                >
-                                  {b.status === "checked_in"
-                                    ? t("common.statusCheckedIn")
-                                    : b.status === "confirmed"
-                                      ? t("common.statusConfirmed")
-                                      : b.status === "no_show"
-                                        ? t("common.statusNoShow")
-                                        : t("common.statusCancelledRefunded")}
-                                </span>
-                              </div>
-                              <p className="text-xs text-ink/65">{b.memberEmail}</p>
-                              {b.memberInjuryNotes && (
-                                <p className="inline-flex items-center gap-1 rounded-chip bg-status-warn-bg text-status-warn px-2.5 py-1 text-[11px] font-bold">
-                                  <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
-                                  <span>
-                                    {t("admin.injuryAlert")}: {b.memberInjuryNotes}
-                                  </span>
-                                </p>
-                              )}
-                            </div>
-
-                            <span className="inline-flex items-center gap-1 text-[11px] font-bold text-status-ok">
-                              <CheckCircle2 className="h-3.5 w-3.5" />
-                              {t("admin.waiverOk")}
-                            </span>
-                          </div>
-
-                          {b.status === "confirmed" && (
-                            <div className="flex flex-wrap gap-2 pt-2 border-t border-ink/10">
-                              <button
-                                type="button"
-                                onClick={() => handleBookingAction(b.id, "check_in")}
-                                data-testid={`checkin-btn-${b.id}`}
-                                className="btn-pill-dark text-xs px-4 min-h-[38px]"
-                              >
-                                <Check className="h-3.5 w-3.5" />
-                                <span>{t("admin.checkInBtn")}</span>
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => handleBookingAction(b.id, "no_show")}
-                                className="btn-pill-outline text-xs px-3.5 min-h-[38px]"
-                              >
-                                {t("admin.noShowBtn")}
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => handleBookingAction(b.id, "cancel_refund")}
-                                className="inline-flex items-center rounded-pill bg-status-err-bg text-status-err px-3.5 min-h-[38px] text-xs font-bold"
-                              >
-                                {t("admin.cancelRefundBtn")}
-                              </button>
-                            </div>
-                          )}
-                        </div>
-                      ))
-                    )}
-                  </div>
-
-                  {/* Waitlist Side Panel */}
-                  <div className="lg:col-span-4 rounded-card bg-taupe p-4 space-y-3">
-                    <h3 className="text-sm font-extrabold text-ink">
-                      {t("admin.waitlistQueueTitle")} ({activeSession.waitlist.length})
-                    </h3>
-                    {activeSession.waitlist.length === 0 ? (
-                      <p className="rounded-photo bg-cream p-4 text-xs text-ink/70">
-                        {lang === "id"
-                          ? "Belum ada member di antrean kelas ini."
-                          : "No members waiting for this class."}
-                      </p>
-                    ) : (
-                      activeSession.waitlist.map((wl, idx) => (
-                        <div
-                          key={wl.id}
-                          className="rounded-photo bg-cream p-3.5 space-y-2.5"
-                        >
-                          <div>
-                            <span className="text-[11px] font-bold text-espresso">
-                              #{idx + 1} Queue
-                            </span>
-                            <p className="text-sm font-bold text-ink">{wl.memberName}</p>
-                            <p className="text-xs text-ink/65">{wl.memberEmail}</p>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => handlePromoteWaitlist(wl.id)}
-                            data-testid={`promote-waitlist-${wl.id}`}
-                            className="btn-pill-primary w-full text-xs min-h-[38px]"
-                          >
-                            {t("admin.promoteBtn")}
-                          </button>
-                        </div>
-                      ))
-                    )}
-                  </div>
-                </div>
-              )}
-            </div>
+            <AdminFrontDeskBoard
+              bookings={data.bookings}
+              initialDate={checkInDate || undefined}
+              initialSessionId={selectedSessionId || undefined}
+              onDateChange={(dateISO) => setCheckInDate(dateISO)}
+              onBookingAction={handleBookingAction}
+              onPromoteWaitlist={handlePromoteWaitlist}
+            />
           )}
 
-          {/* MODULE 3: TIMETABLE BUILDER */}
+          {/* MODULE 3: INTERACTIVE TIMETABLE BUILDER CALENDAR */}
           {tab === "timetable" && (
-            <div className="space-y-5">
-              <form
-                onSubmit={handleCreateSession}
-                className="rounded-card bg-cream border border-ink/12 p-5 space-y-4"
-              >
-                <h2 className="text-base font-extrabold text-ink">
-                  {t("admin.createSessionTitle")}
-                </h2>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-xs font-semibold mb-1">Title (EN)</label>
-                    <input
-                      required
-                      value={newClassTitleEn}
-                      onChange={(e) => setNewClassTitleEn(e.target.value)}
-                      data-testid="new-session-title-en"
-                      className="w-full min-h-[44px] rounded-chip border border-ink/20 bg-white px-3 text-sm"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold mb-1">Title (ID)</label>
-                    <input
-                      required
-                      value={newClassTitleId}
-                      onChange={(e) => setNewClassTitleId(e.target.value)}
-                      className="w-full min-h-[44px] rounded-chip border border-ink/20 bg-white px-3 text-sm"
-                    />
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                  <div>
-                    <label className="block text-xs font-semibold mb-1">Modality</label>
-                    <select
-                      value={newClassModality}
-                      onChange={(e) => {
-                        const mod = e.target.value as CreditBucket;
-                        setNewClassModality(mod);
-                        setNewClassCapacity(mod === "reformer" ? 12 : mod === "yoga" ? 16 : 4);
-                      }}
-                      className="w-full min-h-[44px] rounded-chip border border-ink/20 bg-white px-3 text-sm"
-                    >
-                      <option value="reformer">Reformer</option>
-                      <option value="yoga">Yoga</option>
-                      <option value="recovery">Recovery</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold mb-1">Instructor</label>
-                    <select
-                      value={newClassInstructorId}
-                      onChange={(e) => setNewClassInstructorId(e.target.value)}
-                      className="w-full min-h-[44px] rounded-chip border border-ink/20 bg-white px-3 text-sm"
-                    >
-                      {data.instructors.map((i) => (
-                        <option key={i.id} value={i.id}>
-                          {i.name}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold mb-1">Date</label>
-                    <input
-                      type="date"
-                      required
-                      value={newClassDate}
-                      onChange={(e) => setNewClassDate(e.target.value)}
-                      className="w-full min-h-[44px] rounded-chip border border-ink/20 bg-white px-3 text-sm"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold mb-1">Time</label>
-                    <input
-                      type="time"
-                      required
-                      value={newClassTime}
-                      onChange={(e) => setNewClassTime(e.target.value)}
-                      className="w-full min-h-[44px] rounded-chip border border-ink/20 bg-white px-3 text-sm"
-                    />
-                  </div>
-                </div>
-
-                <button
-                  type="submit"
-                  data-testid="publish-session-btn"
-                  className="btn-pill-dark text-xs px-6"
-                >
-                  <Plus className="h-4 w-4" />
-                  <span>{t("admin.createSessionBtn")}</span>
-                </button>
-              </form>
-
-              <div className="space-y-3">
-                {data.sessions
-                  .filter((s) => s.status === "active")
-                  .slice(0, 15)
-                  .map((s) => (
-                    <div
-                      key={s.id}
-                      className="rounded-card bg-cream border border-ink/12 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-                    >
-                      <div>
-                        <p className="text-xs font-bold text-espresso">
-                          {formatDateLocalized(s.date, lang)} · {s.startTime} ·{" "}
-                          {s.modality.toUpperCase()}
-                        </p>
-                        <p className="text-sm font-extrabold text-ink">{bi(s.title)}</p>
-                        <p className="text-xs text-ink/70">
-                          {s.instructorName} · {Object.keys(s.bookedSpots).length}/{s.capacity}{" "}
-                          booked
-                        </p>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => handleCancelSession(s.id)}
-                        className="inline-flex items-center justify-center rounded-pill bg-status-err-bg text-status-err px-4 min-h-[38px] text-xs font-bold shrink-0"
-                      >
-                        {t("admin.cancelSessionBtn")}
-                      </button>
-                    </div>
-                  ))}
-              </div>
-            </div>
+            <AdminTimetableCalendar
+              persistedSessions={data.sessions}
+              instructors={data.instructors}
+              onSessionMutated={fetchAdminData}
+              onOpenCheckIn={(dateISO, sessionId) => {
+                setCheckInDate(dateISO);
+                setSelectedSessionId(sessionId);
+                setTab("checkin");
+              }}
+              onToast={showToast}
+            />
           )}
 
           {/* MODULE 4: MEMBERS & MANUAL CREDIT WALLET ADJUSTER */}
@@ -1666,6 +1268,54 @@ export function AdminConsoleClient() {
           </div>
         </div>
       )}
+
+      {/* Mobile Fixed Horizontally Scrollable Bottom Navigation Bar (All 8 Admin Modules) */}
+      <nav
+        aria-label="Admin console navigation"
+        data-testid="admin-mobile-bottom-nav"
+        className="fixed bottom-0 inset-x-0 z-40 lg:hidden bg-cream/95 backdrop-blur-md border-t border-ink/15 shadow-[0_-4px_20px_rgba(32,21,15,0.08)]"
+        style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
+      >
+        <div className="relative">
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar px-2 py-1.5 snap-x">
+            {tabs.map((item) => {
+              const Icon = item.icon;
+              const active = tab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={(e) => {
+                    setTab(item.id);
+                    e.currentTarget.scrollIntoView({
+                      behavior: "smooth",
+                      inline: "center",
+                      block: "nearest",
+                    });
+                    window.scrollTo({ top: 0, behavior: "smooth" });
+                  }}
+                  aria-current={active ? "page" : undefined}
+                  data-testid={`admin-mobile-tab-${item.id}`}
+                  className={`snap-start shrink-0 min-w-[74px] min-h-[54px] rounded-chip px-2 py-1.5 flex flex-col items-center justify-center gap-1 transition-colors ${
+                    active
+                      ? "bg-ink text-oat"
+                      : "text-ink/75 hover:bg-oat hover:text-ink"
+                  }`}
+                >
+                  <Icon className="h-[18px] w-[18px] shrink-0" />
+                  <span className="text-[10px] font-bold leading-none whitespace-nowrap">
+                    {item.shortLabel}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-y-0 right-0 w-6 bg-gradient-to-l from-cream/95 to-transparent"
+          />
+        </div>
+      </nav>
     </div>
   );
 }

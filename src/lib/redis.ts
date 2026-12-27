@@ -1,6 +1,19 @@
 import { Redis } from "@upstash/redis";
+import {
+  addOneHour,
+  getMaxBookableISO,
+  getSlotDropInPriceIDR,
+  getTodayISO,
+  groupSlotsIntoContiguousBlocks,
+  parseISODate,
+  type PickedSlotInput,
+} from "./calendar";
 import { getSpotLabel } from "./currency";
 import { generateToken, hashPassword } from "./password";
+import {
+  buildDailyHourlySessions,
+  buildSingleDynamicSession,
+} from "./schedule-generator";
 import { buildInitialSeedData } from "./seed";
 import type {
   ActivityLogItem,
@@ -9,6 +22,8 @@ import type {
   Booking,
   CreditBucket,
   CreditLedgerEntry,
+  HeldBookingBlock,
+  HeldSlotItem,
   Inquiry,
   Instructor,
   Invoice,
@@ -165,6 +180,7 @@ const KEYS = {
   sessionIds: "pilateslab:sessions",
   session: (id: string) => `pilateslab:session:${id}`,
   hold: (holdId: string) => `pilateslab:hold:${holdId}`,
+  heldSpot: (sessionId: string, spot: number) => `pilateslab:heldspot:${sessionId}:${spot}`,
   spotLock: (sessionId: string, spot: number) => `pilateslab:lock:session:${sessionId}:spot:${spot}`,
   memberIds: "pilateslab:members",
   member: (id: string) => `pilateslab:member:${id}`,
@@ -560,12 +576,86 @@ export async function getAllSessions(): Promise<StudioSession[]> {
 
 export async function getSessionById(sessionId: string): Promise<StudioSession | null> {
   await ensureSeeded();
-  return await getKV().get<StudioSession>(KEYS.session(sessionId));
+  const stored = await getKV().get<StudioSession>(KEYS.session(sessionId));
+  if (stored) return stored;
+  return buildSingleDynamicSession(sessionId);
 }
 
 export async function saveSession(session: StudioSession): Promise<StudioSession> {
-  await getKV().set(KEYS.session(session.id), session);
+  const kv = getKV();
+  await kv.set(KEYS.session(session.id), session);
+  const ids = (await kv.get<string[]>(KEYS.sessionIds)) || [];
+  if (!ids.includes(session.id)) {
+    await kv.set(KEYS.sessionIds, [...ids, session.id]);
+  }
   return session;
+}
+
+/**
+ * Returns a complete 12-hourly-slot day schedule for ANY valid date from today through
+ * +12 months ahead, preserving all persisted Redis bookings, waitlists, and Admin sessions.
+ */
+export async function getSessionsForDate(dateISO: string): Promise<StudioSession[]> {
+  await ensureSeeded();
+  if (!parseISODate(dateISO)) return [];
+
+  const todayISO = getTodayISO();
+  const maxISO = getMaxBookableISO(todayISO);
+  const allPersisted = await getAllSessions();
+  const persistedForDate = allPersisted.filter(
+    (s) => s.date === dateISO && s.status === "active"
+  );
+
+  // If date is outside bookable range, only return persisted records if any
+  if (dateISO < todayISO || dateISO > maxISO) {
+    return persistedForDate;
+  }
+
+  const generated = buildDailyHourlySessions(dateISO);
+  const byHour = new Map<string, StudioSession>();
+
+  // First place deterministic hourly slots
+  for (const g of generated) {
+    byHour.set(g.startTime.slice(0, 2), g);
+  }
+
+  // Persisted Redis sessions take priority (preserve seeded/booked/waitlist/admin sessions!)
+  const extraNonHourly: StudioSession[] = [];
+  for (const p of persistedForDate) {
+    const hourKey = p.startTime.slice(0, 2);
+    if (p.startTime.endsWith(":00") && byHour.has(hourKey)) {
+      byHour.set(hourKey, p);
+    } else if (p.id.startsWith("ses-d")) {
+      // Seeded sessions like 06:30, 08:30, 18:30: replace nearest matching hour so grid stays crisp 12-slot!
+      if (byHour.has(hourKey)) {
+        byHour.set(hourKey, p);
+      } else {
+        extraNonHourly.push(p);
+      }
+    } else {
+      extraNonHourly.push(p);
+    }
+  }
+
+  return [...Array.from(byHour.values()), ...extraNonHourly].sort((a, b) =>
+    a.startTime.localeCompare(b.startTime)
+  );
+}
+
+export async function getHeldSpotsForSession(
+  sessionId: string,
+  capacity: number
+): Promise<number[]> {
+  const kv = getKV();
+  const spots: number[] = [];
+  const checks = Array.from({ length: capacity }, (_, i) => i + 1);
+  const results = await Promise.all(
+    checks.map((sp) => kv.get<string>(KEYS.heldSpot(sessionId, sp)))
+  );
+  results.forEach((val, idx) => {
+    if (val) spots.push(idx + 1);
+  });
+  return spots;
 }
 
 export async function createStudioSession(input: {
@@ -627,10 +717,153 @@ export async function getSpotHold(holdId: string): Promise<SpotHold | null> {
   const hold = await getKV().get<SpotHold>(KEYS.hold(holdId));
   if (!hold) return null;
   if (new Date(hold.expiresAt).getTime() <= Date.now()) {
-    await getKV().del(KEYS.hold(holdId));
+    await deleteSpotHold(holdId);
     return null;
   }
   return hold;
+}
+
+export async function createMultiSpotHold(params: {
+  items: { sessionId: string; spot: number }[];
+  memberId?: string;
+  planSlug?: string;
+}): Promise<SpotHold> {
+  await ensureSeeded();
+  const kv = getKV();
+
+  // Deduplicate and deterministically sort to prevent lock deadlocks
+  const uniqueMap = new Map<string, { sessionId: string; spot: number }>();
+  for (const raw of params.items) {
+    const key = `${raw.sessionId}::${raw.spot}`;
+    uniqueMap.set(key, { sessionId: raw.sessionId, spot: Number(raw.spot) });
+  }
+  const sortedItems = Array.from(uniqueMap.values()).sort((a, b) =>
+    `${a.sessionId}:${a.spot}`.localeCompare(`${b.sessionId}:${b.spot}`)
+  );
+
+  if (sortedItems.length === 0) {
+    throw new Error("Please select at least one time slot to hold.");
+  }
+
+  const acquiredLocks: string[] = [];
+  try {
+    // 1. Acquire atomic SET NX lock on EVERY requested slot
+    for (const req of sortedItems) {
+      const lockKey = KEYS.spotLock(req.sessionId, req.spot);
+      const ok = await kv.set(lockKey, "1", { nx: true, ex: 15 });
+      if (!ok) {
+        throw new Error(
+          `Spot #${req.spot} is currently being reserved by another guest. Please pick another spot.`
+        );
+      }
+      acquiredLocks.push(lockKey);
+    }
+
+    // 2. Validate every slot against live bookedSpots AND active heldSpot reservations
+    const resolvedItems: HeldSlotItem[] = [];
+    const pickedInputs: PickedSlotInput[] = [];
+
+    for (const req of sortedItems) {
+      const session = await getSessionById(req.sessionId);
+      if (!session || session.status !== "active") {
+        throw new Error(`Session ${req.sessionId} is no longer available.`);
+      }
+      if (req.spot < 1 || req.spot > session.capacity) {
+        throw new Error(`Invalid spot number #${req.spot} for ${session.title.en}.`);
+      }
+      if (session.bookedSpots[String(req.spot)]) {
+        throw new Error(
+          `${getSpotLabel(session.spotType, req.spot, "en")} on ${session.date} at ${session.startTime} is already booked.`
+        );
+      }
+      const existingHolder = await kv.get<string>(KEYS.heldSpot(req.sessionId, req.spot));
+      if (existingHolder) {
+        throw new Error(
+          `${getSpotLabel(session.spotType, req.spot, "en")} on ${session.date} at ${session.startTime} is currently held by another guest.`
+        );
+      }
+
+      const spotLabel = getSpotLabel(session.spotType, req.spot, "en");
+      const priceIDR = getSlotDropInPriceIDR(session.modality);
+      const endTime = addOneHour(session.startTime);
+
+      resolvedItems.push({
+        sessionId: session.id,
+        date: session.date,
+        startTime: session.startTime,
+        endTime,
+        modality: session.modality,
+        title: session.title,
+        room: session.room,
+        instructorName: session.instructorName,
+        spot: req.spot,
+        spotLabel,
+        spotType: session.spotType,
+        priceIDR,
+      });
+
+      pickedInputs.push({
+        sessionId: session.id,
+        date: session.date,
+        startTime: session.startTime,
+        durationMin: session.durationMin,
+        modality: session.modality,
+        title: session.title,
+        room: session.room,
+        instructorName: session.instructorName,
+        spot: req.spot,
+        spotLabel,
+        spotType: session.spotType,
+        priceIDR,
+      });
+    }
+
+    const contiguous = groupSlotsIntoContiguousBlocks(pickedInputs);
+    const blocks: HeldBookingBlock[] = contiguous.map((b) => ({
+      blockId: b.blockId,
+      date: b.date,
+      startTime: b.startTime,
+      endTime: b.endTime,
+      modality: b.modality,
+      title: b.title,
+      room: b.room,
+      instructorName: b.instructorName,
+      spot: b.spot,
+      spotLabel: b.spotLabel,
+      spotType: b.spotType,
+      slotCount: b.slotCount,
+      sessionIds: b.sessionIds,
+      totalPriceIDR: b.totalPriceIDR,
+    }));
+
+    const totalDropInIDR = resolvedItems.reduce((sum, i) => sum + i.priceIDR, 0);
+    const holdId = `hold_${generateToken(8)}`;
+    const expiresAt = new Date(Date.now() + 15 * 60 * 1000).toISOString();
+
+    const first = resolvedItems[0];
+    const hold: SpotHold = {
+      holdId,
+      sessionId: first.sessionId,
+      spot: first.spot,
+      spotLabel: first.spotLabel,
+      items: resolvedItems,
+      blocks,
+      totalDropInIDR,
+      memberId: params.memberId,
+      planSlug: params.planSlug,
+      expiresAt,
+    };
+
+    // 3. Persist heldSpot keys (15 min TTL) and hold record atomically
+    for (const item of resolvedItems) {
+      await kv.set(KEYS.heldSpot(item.sessionId, item.spot), holdId, { ex: 900 });
+    }
+    await kv.set(KEYS.hold(holdId), hold, { ex: 900 });
+
+    return hold;
+  } finally {
+    await Promise.all(acquiredLocks.map((k) => kv.del(k)));
+  }
 }
 
 export async function createSpotHold(params: {
@@ -639,47 +872,26 @@ export async function createSpotHold(params: {
   memberId?: string;
   planSlug?: string;
 }): Promise<SpotHold> {
-  await ensureSeeded();
-  const kv = getKV();
-  const lockKey = KEYS.spotLock(params.sessionId, params.spot);
-  const acquired = await kv.set(lockKey, "1", { nx: true, ex: 15 });
-  if (!acquired) {
-    throw new Error("Another guest is currently selecting this spot. Please try again.");
-  }
-
-  try {
-    const session = await getSessionById(params.sessionId);
-    if (!session || session.status !== "active") {
-      throw new Error("Session is no longer available.");
-    }
-    if (params.spot < 1 || params.spot > session.capacity) {
-      throw new Error("Invalid studio spot number.");
-    }
-    if (session.bookedSpots[String(params.spot)]) {
-      throw new Error("This spot has already been booked.");
-    }
-
-    const holdId = `hold_${generateToken(8)}`;
-    const expiresAt = new Date(Date.now() + 15 * 60 * 1000).toISOString();
-    const hold: SpotHold = {
-      holdId,
-      sessionId: params.sessionId,
-      spot: params.spot,
-      spotLabel: getSpotLabel(session.spotType, params.spot, "en"),
-      memberId: params.memberId,
-      planSlug: params.planSlug,
-      expiresAt,
-    };
-
-    await kv.set(KEYS.hold(holdId), hold, { ex: 900 });
-    return hold;
-  } finally {
-    await kv.del(lockKey);
-  }
+  return createMultiSpotHold({
+    items: [{ sessionId: params.sessionId, spot: params.spot }],
+    memberId: params.memberId,
+    planSlug: params.planSlug,
+  });
 }
 
 export async function deleteSpotHold(holdId: string): Promise<void> {
-  await getKV().del(KEYS.hold(holdId));
+  const kv = getKV();
+  const existing = await kv.get<SpotHold>(KEYS.hold(holdId));
+  if (existing) {
+    const items = existing.items || [{ sessionId: existing.sessionId, spot: existing.spot }];
+    for (const item of items) {
+      const owner = await kv.get<string>(KEYS.heldSpot(item.sessionId, item.spot));
+      if (!owner || owner === holdId) {
+        await kv.del(KEYS.heldSpot(item.sessionId, item.spot));
+      }
+    }
+  }
+  await kv.del(KEYS.hold(holdId));
 }
 
 // ============================================================================
@@ -748,6 +960,268 @@ export function canMemberBookBucket(
   return { eligible: false, useUnlimited: false, debitBucket: "recovery" };
 }
 
+export async function bookMultiSessionSpots(params: {
+  memberId: string;
+  items: { sessionId: string; spot: number }[];
+  holdId?: string;
+  bypassCreditCheck?: boolean;
+}): Promise<{ bookings: Booking[]; member: Member; sessions: StudioSession[] }> {
+  await ensureSeeded();
+  const kv = getKV();
+
+  const uniqueMap = new Map<string, { sessionId: string; spot: number }>();
+  for (const raw of params.items) {
+    uniqueMap.set(`${raw.sessionId}::${raw.spot}`, {
+      sessionId: raw.sessionId,
+      spot: Number(raw.spot),
+    });
+  }
+  const sortedItems = Array.from(uniqueMap.values()).sort((a, b) =>
+    `${a.sessionId}:${a.spot}`.localeCompare(`${b.sessionId}:${b.spot}`)
+  );
+
+  if (sortedItems.length === 0) {
+    throw new Error("Please select at least one time slot to book.");
+  }
+
+  const acquiredLocks: string[] = [];
+  try {
+    // 1. Acquire atomic locks across ALL slots
+    for (const req of sortedItems) {
+      const lockKey = KEYS.spotLock(req.sessionId, req.spot);
+      const ok = await kv.set(lockKey, "1", { nx: true, ex: 15 });
+      if (!ok) {
+        throw new Error("One of your selected spots is locked by another request. Please retry.");
+      }
+      acquiredLocks.push(lockKey);
+    }
+
+    const member = await getMemberById(params.memberId);
+    if (!member) throw new Error("Member account not found.");
+
+    // 2. Load & verify every requested session and spot
+    const sessionMap = new Map<string, StudioSession>();
+    const pickedInputs: PickedSlotInput[] = [];
+
+    for (const req of sortedItems) {
+      const session = sessionMap.get(req.sessionId) || (await getSessionById(req.sessionId));
+      if (!session || session.status !== "active") {
+        throw new Error("One of the selected sessions is no longer active.");
+      }
+      if (req.spot < 1 || req.spot > session.capacity) {
+        throw new Error(`Invalid spot number #${req.spot}.`);
+      }
+      if (session.bookedSpots[String(req.spot)]) {
+        throw new Error(
+          `${getSpotLabel(session.spotType, req.spot, "en")} on ${session.date} at ${session.startTime} has already been booked.`
+        );
+      }
+      const heldOwner = await kv.get<string>(KEYS.heldSpot(req.sessionId, req.spot));
+      if (heldOwner && heldOwner !== params.holdId) {
+        throw new Error(
+          `${getSpotLabel(session.spotType, req.spot, "en")} on ${session.date} at ${session.startTime} is currently held by another guest.`
+        );
+      }
+      const alreadyInSession = Object.values(session.bookedSpots).some(
+        (a) => a.memberId === member.id
+      );
+      if (alreadyInSession) {
+        throw new Error(`You already have a booking on ${session.date} at ${session.startTime}.`);
+      }
+
+      sessionMap.set(session.id, session);
+      pickedInputs.push({
+        sessionId: session.id,
+        date: session.date,
+        startTime: session.startTime,
+        durationMin: session.durationMin,
+        modality: session.modality,
+        title: session.title,
+        room: session.room,
+        instructorName: session.instructorName,
+        spot: req.spot,
+        spotLabel: getSpotLabel(session.spotType, req.spot, "en"),
+        spotType: session.spotType,
+        priceIDR: getSlotDropInPriceIDR(session.modality),
+      });
+    }
+
+    // 3. Group into contiguous blocks (1 booking per contiguous block so gap hours stay open!)
+    const blocks = groupSlotsIntoContiguousBlocks(pickedInputs);
+
+    // 4. Verify member has sufficient wallet credits for ALL blocks BEFORE mutating
+    const simWallet = {
+      reformer: member.wallet.reformer,
+      yoga: member.wallet.yoga,
+      recovery: member.wallet.recovery,
+    };
+    const activeUnlimited =
+      member.membership.unlimitedClasses && member.membership.status === "active";
+
+    const blockDebits: { debitBucket: CreditBucket; creditsNeeded: number; useUnlimited: boolean }[] = [];
+
+    for (const block of blocks) {
+      if (params.bypassCreditCheck) {
+        blockDebits.push({
+          debitBucket: block.modality,
+          creditsNeeded: 0,
+          useUnlimited: false,
+        });
+        continue;
+      }
+
+      if (block.modality === "recovery") {
+        if (simWallet.recovery < block.slotCount) {
+          throw new Error("Insufficient Thermal Recovery credits in your wallet for all selected slots.");
+        }
+        simWallet.recovery -= block.slotCount;
+        blockDebits.push({
+          debitBucket: "recovery",
+          creditsNeeded: block.slotCount,
+          useUnlimited: false,
+        });
+      } else if (block.modality === "reformer") {
+        if (simWallet.reformer >= block.slotCount) {
+          simWallet.reformer -= block.slotCount;
+          blockDebits.push({
+            debitBucket: "reformer",
+            creditsNeeded: block.slotCount,
+            useUnlimited: false,
+          });
+        } else if (activeUnlimited) {
+          blockDebits.push({
+            debitBucket: "reformer",
+            creditsNeeded: 0,
+            useUnlimited: true,
+          });
+        } else {
+          throw new Error("Insufficient Reformer credits in your wallet for all selected slots.");
+        }
+      } else {
+        // Yoga: prefers yoga bucket, falls back to unlimited or flexible reformer bucket
+        if (simWallet.yoga >= block.slotCount) {
+          simWallet.yoga -= block.slotCount;
+          blockDebits.push({
+            debitBucket: "yoga",
+            creditsNeeded: block.slotCount,
+            useUnlimited: false,
+          });
+        } else if (activeUnlimited) {
+          blockDebits.push({
+            debitBucket: "yoga",
+            creditsNeeded: 0,
+            useUnlimited: true,
+          });
+        } else if (simWallet.reformer >= block.slotCount) {
+          simWallet.reformer -= block.slotCount;
+          blockDebits.push({
+            debitBucket: "reformer",
+            creditsNeeded: block.slotCount,
+            useUnlimited: false,
+          });
+        } else {
+          throw new Error("Insufficient Yoga / Flexible credits in your wallet for all selected slots.");
+        }
+      }
+    }
+
+    // 5. Commit ONE booking per contiguous block + mark ONLY picked sessions occupied
+    let updatedMember = member;
+    const createdBookings: Booking[] = [];
+    const allBookingIds = (await kv.get<string[]>(KEYS.bookingIds)) || [];
+    const memberBookingIds = (await kv.get<string[]>(KEYS.memberBookings(member.id))) || [];
+
+    for (let idx = 0; idx < blocks.length; idx++) {
+      const block = blocks[idx];
+      const debit = blockDebits[idx];
+      const bookingId = `bkg-${Date.now().toString(36)}${idx}${Math.random().toString(36).slice(2, 5)}`;
+
+      const booking: Booking = {
+        id: bookingId,
+        sessionId: block.sessionIds[0],
+        sessionIds: block.sessionIds,
+        sessionTitle: block.title,
+        modality: block.modality,
+        date: block.date,
+        startTime: block.startTime,
+        endTime: block.endTime,
+        durationMin: block.slots.reduce((sum, s) => sum + s.durationMin, 0),
+        slotCount: block.slotCount,
+        room: block.room,
+        instructorName: block.instructorName,
+        memberId: member.id,
+        memberName: member.name,
+        memberEmail: member.email,
+        memberInjuryNotes: member.injuryNotes || undefined,
+        spot: block.spot,
+        spotLabel: block.spotLabel,
+        creditBucket: debit.debitBucket,
+        creditCost: debit.creditsNeeded,
+        usedUnlimited: debit.useUnlimited,
+        status: "confirmed",
+        createdAt: new Date().toISOString(),
+      };
+
+      if (debit.creditsNeeded > 0) {
+        updatedMember = await adjustMemberCredits({
+          memberId: member.id,
+          bucket: debit.debitBucket,
+          delta: -debit.creditsNeeded,
+          type: "booking",
+          description: {
+            en: `Booked ${block.title.en} (${block.startTime} to ${block.endTime}) · ${block.spotLabel}`,
+            id: `Pesanan ${block.title.id} (${block.startTime} hingga ${block.endTime}) · ${block.spotLabel}`,
+          },
+        });
+      }
+
+      if (updatedMember.weeklyConsistency.length > 0) {
+        const lastWeek =
+          updatedMember.weeklyConsistency[updatedMember.weeklyConsistency.length - 1];
+        lastWeek[block.modality] = (lastWeek[block.modality] || 0) + block.slotCount;
+      }
+
+      // Mark ONLY the sessions inside this contiguous block as booked
+      for (const sId of block.sessionIds) {
+        const ses = sessionMap.get(sId)!;
+        ses.waitlist = ses.waitlist.filter((w) => w.memberId !== member.id);
+        ses.bookedSpots[String(block.spot)] = {
+          bookingId: booking.id,
+          memberId: member.id,
+          memberName: member.name,
+        };
+        await saveSession(ses);
+      }
+
+      await kv.set(KEYS.booking(booking.id), booking);
+      allBookingIds.unshift(booking.id);
+      memberBookingIds.unshift(booking.id);
+      createdBookings.push(booking);
+
+      await pushActivity("booking", {
+        en: `${member.name} booked ${block.spotLabel} for ${block.title.en} (${block.date} ${block.startTime} to ${block.endTime})`,
+        id: `${member.name} memesan ${block.spotLabel} untuk ${block.title.id} (${block.date} ${block.startTime} hingga ${block.endTime})`,
+      });
+    }
+
+    await saveMember(updatedMember);
+    await kv.set(KEYS.bookingIds, allBookingIds);
+    await kv.set(KEYS.memberBookings(member.id), memberBookingIds);
+
+    if (params.holdId) {
+      await deleteSpotHold(params.holdId);
+    }
+
+    return {
+      bookings: createdBookings,
+      member: updatedMember,
+      sessions: Array.from(sessionMap.values()),
+    };
+  } finally {
+    await Promise.all(acquiredLocks.map((k) => kv.del(k)));
+  }
+}
+
 export async function bookSessionSpot(params: {
   memberId: string;
   sessionId: string;
@@ -755,124 +1229,17 @@ export async function bookSessionSpot(params: {
   holdId?: string;
   bypassCreditCheck?: boolean;
 }): Promise<{ booking: Booking; member: Member; session: StudioSession }> {
-  await ensureSeeded();
-  const kv = getKV();
-  const lockKey = KEYS.spotLock(params.sessionId, params.spot);
-  const acquired = await kv.set(lockKey, "1", { nx: true, ex: 15 });
-  if (!acquired) {
-    throw new Error("Spot is currently locked by another request. Please retry.");
-  }
-
-  try {
-    const [session, member] = await Promise.all([
-      getSessionById(params.sessionId),
-      getMemberById(params.memberId),
-    ]);
-
-    if (!session || session.status !== "active") {
-      throw new Error("This class session is no longer active.");
-    }
-    if (!member) {
-      throw new Error("Member account not found.");
-    }
-    if (params.spot < 1 || params.spot > session.capacity) {
-      throw new Error("Selected spot number is out of range.");
-    }
-    if (session.bookedSpots[String(params.spot)]) {
-      throw new Error("That spot has just been reserved. Please choose another available spot.");
-    }
-
-    // Check if member is already booked in this session
-    const alreadyInSession = Object.values(session.bookedSpots).some(
-      (a) => a.memberId === member.id
-    );
-    if (alreadyInSession) {
-      throw new Error("You already have a confirmed spot in this session.");
-    }
-
-    const creditCheck = canMemberBookBucket(member, session.creditBucket);
-    if (!creditCheck.eligible && !params.bypassCreditCheck) {
-      throw new Error("Insufficient credits in your wallet for this session.");
-    }
-
-    const spotLabel = getSpotLabel(session.spotType, params.spot, "en");
-    const bookingId = `bkg-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
-
-    const booking: Booking = {
-      id: bookingId,
-      sessionId: session.id,
-      sessionTitle: session.title,
-      modality: session.modality,
-      date: session.date,
-      startTime: session.startTime,
-      durationMin: session.durationMin,
-      room: session.room,
-      instructorName: session.instructorName,
-      memberId: member.id,
-      memberName: member.name,
-      memberEmail: member.email,
-      memberInjuryNotes: member.injuryNotes || undefined,
-      spot: params.spot,
-      spotLabel,
-      creditBucket: creditCheck.debitBucket,
-      creditCost: creditCheck.useUnlimited ? 0 : 1,
-      usedUnlimited: creditCheck.useUnlimited,
-      status: "confirmed",
-      createdAt: new Date().toISOString(),
-    };
-
-    // Deduct credit if not using unlimited pass
-    let updatedMember = member;
-    if (!creditCheck.useUnlimited && !params.bypassCreditCheck) {
-      updatedMember = await adjustMemberCredits({
-        memberId: member.id,
-        bucket: creditCheck.debitBucket,
-        delta: -1,
-        type: "booking",
-        description: {
-          en: `Booked ${session.title.en} · ${spotLabel}`,
-          id: `Pesanan ${session.title.id} · ${spotLabel}`,
-        },
-      });
-    }
-
-    // Update weekly consistency latest week
-    if (updatedMember.weeklyConsistency.length > 0) {
-      const lastWeek = updatedMember.weeklyConsistency[updatedMember.weeklyConsistency.length - 1];
-      lastWeek[session.modality] = (lastWeek[session.modality] || 0) + 1;
-      await saveMember(updatedMember);
-    }
-
-    // Remove member from waitlist if they were on it
-    session.waitlist = session.waitlist.filter((w) => w.memberId !== member.id);
-    session.bookedSpots[String(params.spot)] = {
-      bookingId: booking.id,
-      memberId: member.id,
-      memberName: member.name,
-    };
-    await saveSession(session);
-
-    // Save booking & index
-    await kv.set(KEYS.booking(booking.id), booking);
-    const allBookingIds = (await kv.get<string[]>(KEYS.bookingIds)) || [];
-    await kv.set(KEYS.bookingIds, [booking.id, ...allBookingIds]);
-
-    const memberBookingIds = (await kv.get<string[]>(KEYS.memberBookings(member.id))) || [];
-    await kv.set(KEYS.memberBookings(member.id), [booking.id, ...memberBookingIds]);
-
-    if (params.holdId) {
-      await deleteSpotHold(params.holdId);
-    }
-
-    await pushActivity("booking", {
-      en: `${member.name} booked ${spotLabel} for ${session.title.en}`,
-      id: `${member.name} memesan ${spotLabel} untuk ${session.title.id}`,
-    });
-
-    return { booking, member: updatedMember, session };
-  } finally {
-    await kv.del(lockKey);
-  }
+  const res = await bookMultiSessionSpots({
+    memberId: params.memberId,
+    items: [{ sessionId: params.sessionId, spot: params.spot }],
+    holdId: params.holdId,
+    bypassCreditCheck: params.bypassCreditCheck,
+  });
+  return {
+    booking: res.bookings[0],
+    member: res.member,
+    session: res.sessions[0],
+  };
 }
 
 export function getHoursUntilSession(dateStr: string, startTime: string): number {
@@ -943,10 +1310,16 @@ export async function cancelBookingAndProcessWaitlist(params: {
     id: `${booking.memberName} membatalkan ${booking.spotLabel} (${isRefundable ? "Kredit kembali" : "Batal mendadak"})`,
   });
 
-  // Release spot & auto-promote #1 on waitlist if present
+  // Release spot across ALL sessions in this contiguous block & auto-promote #1 waitlist
   let promotedMemberName: string | undefined;
-  const session = await getSessionById(booking.sessionId);
-  if (session) {
+  const targetSessionIds =
+    booking.sessionIds && booking.sessionIds.length > 0
+      ? booking.sessionIds
+      : [booking.sessionId];
+
+  for (const sId of targetSessionIds) {
+    const session = await getSessionById(sId);
+    if (!session) continue;
     delete session.bookedSpots[String(booking.spot)];
     await saveSession(session);
 
@@ -1210,6 +1583,7 @@ export async function markInvoicePaidAndProvision(
   invoice: Invoice;
   member: Member;
   createdBooking?: Booking;
+  createdBookings?: Booking[];
   depositedSummary: { reformer: number; yoga: number; recovery: number };
 }> {
   await ensureSeeded();
@@ -1229,13 +1603,20 @@ export async function markInvoicePaidAndProvision(
 
   // Idempotent return if already PAID
   if (invoice.status === "PAID") {
-    const existingBooking = invoice.createdBookingId
-      ? (await getBookingById(invoice.createdBookingId)) || undefined
-      : undefined;
+    const existingIds =
+      invoice.createdBookingIds && invoice.createdBookingIds.length > 0
+        ? invoice.createdBookingIds
+        : invoice.createdBookingId
+          ? [invoice.createdBookingId]
+          : [];
+    const loadedBookings = (
+      await Promise.all(existingIds.map((bId) => getBookingById(bId)))
+    ).filter((b): b is Booking => Boolean(b));
     return {
       invoice,
       member,
-      createdBooking: existingBooking,
+      createdBooking: loadedBookings[0],
+      createdBookings: loadedBookings,
       depositedSummary: {
         reformer: plan?.credits.reformer || 0,
         yoga: plan?.credits.yoga || 0,
@@ -1358,23 +1739,31 @@ export async function markInvoicePaidAndProvision(
     }
   }
 
-  // Auto-confirm held Reformer bed / Yoga mat / Recovery pod if checkout started from /schedule
+  // Auto-confirm ALL held contiguous blocks (single-slot OR multi-date/multi-block)
   let createdBooking: Booking | undefined;
+  let createdBookings: Booking[] = [];
   if (invoice.holdId) {
     const hold = await getSpotHold(invoice.holdId);
     if (hold) {
+      const holdItems =
+        hold.items && hold.items.length > 0
+          ? hold.items.map((i) => ({ sessionId: i.sessionId, spot: i.spot }))
+          : [{ sessionId: hold.sessionId, spot: hold.spot }];
+      const isDirectMultiDropIn = invoice.planSlug === "custom-multi-slot";
       try {
-        const res = await bookSessionSpot({
+        const res = await bookMultiSessionSpots({
           memberId: member.id,
-          sessionId: hold.sessionId,
-          spot: hold.spot,
+          items: holdItems,
           holdId: hold.holdId,
+          bypassCreditCheck: isDirectMultiDropIn,
         });
-        createdBooking = res.booking;
+        createdBookings = res.bookings;
+        createdBooking = res.bookings[0];
         member = res.member;
-        invoice.createdBookingId = res.booking.id;
+        invoice.createdBookingId = res.bookings[0]?.id;
+        invoice.createdBookingIds = res.bookings.map((b) => b.id);
       } catch {
-        // Hold spot unavailable; member still retains full credits in wallet
+        // Hold spot conflict; member retains credits safely in wallet
       }
     }
   }
@@ -1386,7 +1775,7 @@ export async function markInvoicePaidAndProvision(
     id: `${member.name} membayar Rp ${invoice.totalIDR.toLocaleString("id-ID")} melalui ${invoice.paymentChannel} (${invoice.externalId})`,
   });
 
-  return { invoice, member, createdBooking, depositedSummary: deposited };
+  return { invoice, member, createdBooking, createdBookings, depositedSummary: deposited };
 }
 
 // ============================================================================

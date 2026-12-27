@@ -10,13 +10,21 @@ import type { Booking, Invoice } from "@/lib/types";
 export function ReceiptView({
   invoice,
   createdBooking,
+  createdBookings,
   depositedSummary,
 }: {
   invoice: Invoice;
   createdBooking?: Booking | null;
+  createdBookings?: Booking[] | null;
   depositedSummary?: { reformer: number; yoga: number; recovery: number } | null;
 }) {
   const { t, bi, lang } = useLanguage();
+  const confirmedList: Booking[] =
+    createdBookings && createdBookings.length > 0
+      ? createdBookings
+      : createdBooking
+        ? [createdBooking]
+        : [];
 
   return (
     <div
@@ -56,24 +64,45 @@ export function ReceiptView({
           </div>
         )}
 
-      {/* Auto Confirmed Held Spot */}
-      {createdBooking && (
+      {/* Auto Confirmed Held Spot(s) */}
+      {confirmedList.length > 0 && (
         <div
           data-testid="receipt-confirmed-booking"
-          className="rounded-photo bg-oat border border-espresso/30 p-4 flex items-start gap-3"
+          className="rounded-photo bg-oat border border-espresso/30 p-4 space-y-2.5"
         >
-          <CalendarCheck className="h-6 w-6 text-espresso shrink-0 mt-0.5" />
-          <div className="space-y-0.5 text-sm">
+          <div className="flex items-center gap-2">
+            <CalendarCheck className="h-5 w-5 text-espresso shrink-0" />
             <p className="text-xs font-bold uppercase tracking-wider text-espresso">
               {t("checkout.receiptBookedSpot")}
+              {confirmedList.length > 1 ? ` (${confirmedList.length})` : ""}
             </p>
-            <p className="font-extrabold text-ink">
-              {bi(createdBooking.sessionTitle)} · {createdBooking.spotLabel}
-            </p>
-            <p className="text-xs text-ink/75">
-              {formatDateLocalized(createdBooking.date, lang)} · {createdBooking.startTime} ·{" "}
-              {createdBooking.instructorName}
-            </p>
+          </div>
+          <div className="space-y-2">
+            {confirmedList.map((booking) => (
+              <div
+                key={booking.id}
+                data-testid={`receipt-booking-item-${booking.id}`}
+                className="rounded-chip bg-cream border border-ink/10 p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 text-sm"
+              >
+                <div className="space-y-0.5 min-w-0">
+                  <p className="font-extrabold text-ink">
+                    {bi(booking.sessionTitle)} · {booking.spotLabel}
+                  </p>
+                  <p className="text-xs text-ink/75">
+                    {formatDateLocalized(booking.date, lang)} · {booking.startTime}
+                    {booking.endTime
+                      ? ` ${lang === "id" ? "hingga" : "to"} ${booking.endTime}`
+                      : ""}{" "}
+                    · {booking.instructorName}
+                  </p>
+                </div>
+                {(booking.slotCount || 1) > 1 && (
+                  <span className="rounded-pill bg-oat px-2.5 py-0.5 text-[11px] font-bold text-espresso self-start sm:self-center shrink-0">
+                    {booking.slotCount} {t("schedule.hoursUnit")}
+                  </span>
+                )}
+              </div>
+            ))}
           </div>
         </div>
       )}

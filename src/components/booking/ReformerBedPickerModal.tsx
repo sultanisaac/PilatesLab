@@ -44,11 +44,17 @@ function checkMemberEligible(
 export function ReformerBedPickerModal({
   session,
   suggestedPlan,
+  initialSpot,
+  heldSpots = [],
+  onSelectSpot,
   onClose,
   onBooked,
 }: {
   session: StudioSession;
   suggestedPlan?: string;
+  initialSpot?: number;
+  heldSpots?: number[];
+  onSelectSpot?: (spot: number) => void;
   onClose: () => void;
   onBooked: () => Promise<void>;
 }) {
@@ -56,7 +62,7 @@ export function ReformerBedPickerModal({
   const { user, setUser } = useAuth();
   const router = useRouter();
 
-  const [selectedSpot, setSelectedSpot] = useState<number | null>(null);
+  const [selectedSpot, setSelectedSpot] = useState<number | null>(initialSpot ?? null);
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
   const [confirmedBooking, setConfirmedBooking] = useState<Booking | null>(null);
@@ -76,6 +82,11 @@ export function ReformerBedPickerModal({
 
   async function handleConfirmOrHold() {
     if (!selectedSpot) return;
+    if (onSelectSpot) {
+      onSelectSpot(selectedSpot);
+      onClose();
+      return;
+    }
     setErrorMsg("");
     setSubmitting(true);
 
@@ -240,7 +251,9 @@ export function ReformerBedPickerModal({
                         {t("schedule.leftAisle")}
                       </p>
                       {[1, 2, 3, 4, 5, 6].map((num) => {
-                        const isBooked = Boolean(session.bookedSpots[String(num)]);
+                        const isBooked =
+                          Boolean(session.bookedSpots[String(num)]) ||
+                          (heldSpots.includes(num) && num !== initialSpot);
                         const isSelected = selectedSpot === num;
                         return (
                           <button
@@ -276,7 +289,9 @@ export function ReformerBedPickerModal({
                         {t("schedule.rightAisle")}
                       </p>
                       {[7, 8, 9, 10, 11, 12].map((num) => {
-                        const isBooked = Boolean(session.bookedSpots[String(num)]);
+                        const isBooked =
+                          Boolean(session.bookedSpots[String(num)]) ||
+                          (heldSpots.includes(num) && num !== initialSpot);
                         const isSelected = selectedSpot === num;
                         return (
                           <button
@@ -317,7 +332,9 @@ export function ReformerBedPickerModal({
                   </div>
                   <div className="grid grid-cols-4 gap-2 sm:gap-3">
                     {Array.from({ length: session.capacity }, (_, i) => i + 1).map((num) => {
-                      const isBooked = Boolean(session.bookedSpots[String(num)]);
+                      const isBooked =
+                        Boolean(session.bookedSpots[String(num)]) ||
+                        (heldSpots.includes(num) && num !== initialSpot);
                       const isSelected = selectedSpot === num;
                       return (
                         <button
@@ -351,7 +368,9 @@ export function ReformerBedPickerModal({
               {session.spotType === "pod" && (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   {[1, 2, 3, 4].map((num) => {
-                    const isBooked = Boolean(session.bookedSpots[String(num)]);
+                    const isBooked =
+                      Boolean(session.bookedSpots[String(num)]) ||
+                      (heldSpots.includes(num) && num !== initialSpot);
                     const isSelected = selectedSpot === num;
                     const label = getSpotLabel("pod", num, lang);
                     return (
@@ -419,11 +438,13 @@ export function ReformerBedPickerModal({
               <span>
                 {submitting
                   ? t("common.loading")
-                  : user && eligibility.eligible
-                    ? eligibility.useUnlimited
-                      ? t("schedule.confirmWithUnlimited")
-                      : t("schedule.confirmWithCredit")
-                    : t("schedule.holdAndCheckout")}
+                  : onSelectSpot
+                    ? t("common.save")
+                    : user && eligibility.eligible
+                      ? eligibility.useUnlimited
+                        ? t("schedule.confirmWithUnlimited")
+                        : t("schedule.confirmWithCredit")
+                      : t("schedule.holdAndCheckout")}
               </span>
               <ArrowRight className="h-4 w-4" />
             </button>

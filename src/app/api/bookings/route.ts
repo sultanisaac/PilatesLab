@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireMember, sanitizeMember } from "@/lib/auth";
-import { bookSessionSpot } from "@/lib/redis";
+import { bookMultiSessionSpots } from "@/lib/redis";
 
 export const dynamic = "force-dynamic";
 
@@ -12,31 +12,42 @@ export async function POST(request: NextRequest) {
     const body = (await request.json()) as {
       sessionId?: string;
       spot?: number;
+      items?: { sessionId: string; spot: number }[];
       holdId?: string;
     };
 
-    if (!body.sessionId || !body.spot) {
+    const items =
+      Array.isArray(body.items) && body.items.length > 0
+        ? body.items
+        : body.sessionId && body.spot
+          ? [{ sessionId: body.sessionId, spot: Number(body.spot) }]
+          : [];
+
+    if (items.length === 0) {
       return NextResponse.json(
-        { error: "sessionId and spot are required." },
+        { error: "Please select at least one session and spot." },
         { status: 400 }
       );
     }
 
-    const result = await bookSessionSpot({
+    const result = await bookMultiSessionSpots({
       memberId: member.id,
-      sessionId: body.sessionId,
-      spot: Number(body.spot),
+      items,
       holdId: body.holdId,
     });
 
     return NextResponse.json({
-      booking: result.booking,
+      booking: result.bookings[0],
+      bookings: result.bookings,
       member: sanitizeMember(result.member),
-      session: result.session,
+      session: result.sessions[0],
+      sessions: result.sessions,
     });
   } catch (err) {
     const message = err instanceof Error ? err.message : "Booking failed.";
-    return NextResponse.json({ error: message }, { status: 400 });
+    const status = message.toLowerCase().includes("already") || message.toLowerCase().includes("held")
+      ? 409
+      : 400;
+    return NextResponse.json({ error: message }, { status });
   }
 }
-

@@ -88,7 +88,10 @@ export interface StudioSession {
   instructorName: string;
   date: string;
   startTime: string;
+  endTime?: string;
   durationMin: number;
+  slotCount?: number;
+  sessionIds?: string[];
   room: BiText;
   level: "beginner" | "all" | "intermediate" | "specialized";
   levelLabel: BiText;
@@ -101,11 +104,46 @@ export interface StudioSession {
   status: "active" | "cancelled";
 }
 
+export interface HeldSlotItem {
+  sessionId: string;
+  date: string;
+  startTime: string;
+  endTime: string;
+  modality: CreditBucket;
+  title: BiText;
+  room: BiText;
+  instructorName: string;
+  spot: number;
+  spotLabel: string;
+  spotType: "bed" | "mat" | "pod";
+  priceIDR: number;
+}
+
+export interface HeldBookingBlock {
+  blockId: string;
+  date: string;
+  startTime: string;
+  endTime: string;
+  modality: CreditBucket;
+  title: BiText;
+  room: BiText;
+  instructorName: string;
+  spot: number;
+  spotLabel: string;
+  spotType: "bed" | "mat" | "pod";
+  slotCount: number;
+  sessionIds: string[];
+  totalPriceIDR: number;
+}
+
 export interface SpotHold {
   holdId: string;
   sessionId: string;
   spot: number;
   spotLabel: string;
+  items?: HeldSlotItem[];
+  blocks?: HeldBookingBlock[];
+  totalDropInIDR?: number;
   memberId?: string;
   planSlug?: string;
   expiresAt: string;
@@ -179,7 +217,10 @@ export interface Booking {
   modality: CreditBucket;
   date: string;
   startTime: string;
+  endTime?: string;
   durationMin: number;
+  slotCount?: number;
+  sessionIds?: string[];
   room: BiText;
   instructorName: string;
   memberId: string;
@@ -240,6 +281,7 @@ export interface Invoice {
   status: "PENDING" | "PAID" | "EXPIRED";
   holdId?: string;
   createdBookingId?: string;
+  createdBookingIds?: string[];
   createdAt: string;
   paidAt?: string;
 }

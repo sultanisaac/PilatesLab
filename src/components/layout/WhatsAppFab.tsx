@@ -1,11 +1,14 @@
 "use client";
 
 import React from "react";
+import { usePathname } from "next/navigation";
 import { MessageCircle } from "lucide-react";
 import { useLanguage } from "@/lib/i18n/context";
 
 export function WhatsAppFab() {
   const { t, lang } = useLanguage();
+  const pathname = usePathname();
+  const isSchedulePage = pathname === "/schedule";
   const text =
     lang === "id"
       ? "Halo PilatesLab Senopati, saya ingin bertanya tentang kelas Reformer & Pemulihan Termal."
@@ -18,7 +21,9 @@ export function WhatsAppFab() {
       target="_blank"
       rel="noopener noreferrer"
       aria-label={t("footer.whatsappLabel")}
-      className="fixed bottom-4 right-4 z-30 inline-flex items-center gap-2 rounded-pill bg-whatsapp px-4 min-h-[46px] text-white font-semibold text-sm shadow-ambient hover:brightness-95 transition-all no-print"
+      className={`fixed right-4 z-30 inline-flex items-center gap-2 rounded-pill bg-whatsapp px-4 min-h-[46px] text-white font-semibold text-sm shadow-ambient hover:brightness-95 transition-all no-print ${
+        isSchedulePage ? "bottom-24 lg:bottom-4" : "bottom-4"
+      }`}
     >
       <MessageCircle className="h-5 w-5 shrink-0" />
       <span className="hidden sm:inline">{t("footer.whatsappLabel")}</span>

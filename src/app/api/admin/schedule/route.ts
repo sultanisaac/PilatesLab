@@ -1,15 +1,28 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/auth";
+import { getTodayISO, parseISODate } from "@/lib/calendar";
 import {
   cancelEntireSession,
   createStudioSession,
   getInstructors,
   getSessionById,
+  getSessionsForDate,
   saveSession,
 } from "@/lib/redis";
 import type { CreditBucket, StudioSession } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
+
+export async function GET(request: NextRequest) {
+  const { error } = await requireAdmin();
+  if (error) return error;
+
+  const { searchParams } = new URL(request.url);
+  const dateParam = searchParams.get("date") || getTodayISO();
+  const validDate = parseISODate(dateParam) ? dateParam : getTodayISO();
+  const sessions = await getSessionsForDate(validDate);
+  return NextResponse.json({ date: validDate, sessions });
+}
 
 export async function POST(request: NextRequest) {
   const { error } = await requireAdmin();

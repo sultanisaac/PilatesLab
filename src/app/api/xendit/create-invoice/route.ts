@@ -6,8 +6,10 @@ import {
   createMember,
   getMemberByEmail,
   getSiteConfig,
+  getSpotHold,
   saveMember,
 } from "@/lib/redis";
+import type { PlanItem } from "@/lib/types";
 import { createXenditInvoice, getAppBaseUrl } from "@/lib/xendit";
 
 export const dynamic = "force-dynamic";
@@ -32,7 +34,44 @@ export async function POST(request: NextRequest) {
     };
 
     const siteConfig = await getSiteConfig();
-    const plan = siteConfig.plans.find((p) => p.slug === body.planSlug);
+    let plan: PlanItem | undefined = siteConfig.plans.find((p) => p.slug === body.planSlug);
+
+    // Support exact single-invoice multi-date/multi-block Drop In bundle directly from Booking Summary hold
+    if (!plan && body.planSlug === "custom-multi-slot" && body.holdId) {
+      const hold = await getSpotHold(body.holdId);
+      if (!hold) {
+        return NextResponse.json(
+          { error: "Your spot hold has expired. Please reselect your time slots on /schedule." },
+          { status: 400 }
+        );
+      }
+      const totalSlots = hold.items?.length || 1;
+      const totalBlocks = hold.blocks?.length || 1;
+      const exactTotal = hold.totalDropInIDR || 360000;
+      plan = {
+        slug: "custom-multi-slot",
+        category: "pack",
+        name: {
+          en: `Selected Studio Sessions (${totalSlots} hrs · ${totalBlocks} ${
+            totalBlocks === 1 ? "block" : "blocks"
+          })`,
+          id: `Sesi Studio Pilihan (${totalSlots} jam · ${totalBlocks} blok)`,
+        },
+        tagline: {
+          en: "Single invoice direct booking for all held time blocks",
+          id: "Satu tagihan langsung untuk seluruh blok waktu yang dikunci",
+        },
+        priceIDR: exactTotal,
+        billingCycle: "once",
+        validityDays: 30,
+        credits: { reformer: 0, yoga: 0, recovery: 0 },
+        bookingWindowDays: 365,
+        guestPassesPerPeriod: 0,
+        freezeAllowance: 0,
+        features: [],
+      };
+    }
+
     if (!plan) {
       return NextResponse.json({ error: "Selected plan was not found." }, { status: 400 });
     }
@@ -79,7 +118,6 @@ export async function POST(request: NextRequest) {
       });
       newlySignedIn = true;
     } else {
-      // Update waiver signature & optional injury notes on existing member
       member.waiver = {
         signed: true,
         signatureName: body.waiverSignature.trim(),
@@ -147,4 +185,3 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: message }, { status: 400 });
   }
 }
-
